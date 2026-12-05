@@ -26,3 +26,6 @@ mobile/android/local.properties
 *.apk
 *.keystore
 *.jks
+
+# Local agent/plugin state
+.claude-flow/
