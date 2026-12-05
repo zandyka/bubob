@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  Monitor,
   Pause,
   Pin,
   PinOff,
@@ -38,6 +39,7 @@ import type {
   LiveAgentSession,
   NotificationItem,
   ScreenChatMessage,
+  SyncedScreenshotItem,
   TransferFileItem,
 } from '../shared/types';
 import { AgentLiveCard } from './components/AgentLiveCard';
@@ -182,6 +184,8 @@ const FALLBACK_SNAPSHOT: HubSnapshot = {
     source: 'none',
   },
   files: [],
+  screenshots: [],
+  standbyActive: false,
   dropDir: '',
   clipboard: { items: [], snippets: [] },
   reminders: [],
@@ -246,6 +250,7 @@ export default function App() {
   const [retracted, setRetracted] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [incomingToast, setIncomingToast] = useState<TransferFileItem | null>(null);
+  const [incomingShotToast, setIncomingShotToast] = useState<SyncedScreenshotItem | null>(null);
   const [agentDoneToast, setAgentDoneToast] = useState<LiveAgentSession | null>(null);
   const [notifToast, setNotifToast] = useState<NotificationItem | null>(null);
   const [view, setView] = useState<IslandView>('pulse');
@@ -267,6 +272,7 @@ export default function App() {
   const retractTimerRef = useRef<number | null>(null);
   const dwellTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const shotToastTimerRef = useRef<number | null>(null);
   const agentToastTimerRef = useRef<number | null>(null);
   const notifToastTimerRef = useRef<number | null>(null);
   const pokeTimesRef = useRef<number[]>([]);
@@ -305,6 +311,13 @@ export default function App() {
       if (notifToastTimerRef.current) window.clearTimeout(notifToastTimerRef.current);
       notifToastTimerRef.current = window.setTimeout(() => setNotifToast(null), 6000);
     });
+    const unsubShot = window.bubob.onIncomingScreenshot((shot) => {
+      setIncomingShotToast(shot);
+      setRetracted(false);
+      triggerTempMood('happy', 3000);
+      if (shotToastTimerRef.current) window.clearTimeout(shotToastTimerRef.current);
+      shotToastTimerRef.current = window.setTimeout(() => setIncomingShotToast(null), 6500);
+    });
     const unsubAsk = window.bubob.onOpenAskScreen(() => {
       setView('ask');
       setExpanded(true);
@@ -316,6 +329,7 @@ export default function App() {
       unsubFile();
       unsubAgentDone();
       unsubNotif();
+      unsubShot();
       unsubAsk();
     };
   }, []);
@@ -346,6 +360,7 @@ export default function App() {
       hovered ||
       dragOver ||
       incomingToast !== null ||
+      incomingShotToast !== null ||
       agentDoneToast !== null ||
       notifToast !== null ||
       isRecording ||
@@ -371,6 +386,7 @@ export default function App() {
     hovered,
     dragOver,
     incomingToast,
+    incomingShotToast,
     agentDoneToast,
     notifToast,
     isRecording,
@@ -919,6 +935,39 @@ export default function App() {
                     <Check className="w-3 h-3" strokeWidth={1.75} /> done
                   </span>
                 </div>
+              ) : incomingShotToast ? (
+                <div
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openView('shelf');
+                    setIncomingShotToast(null);
+                  }}
+                  className="w-full flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {incomingShotToast.thumbnailDataUrl && (
+                      <img
+                        src={incomingShotToast.thumbnailDataUrl}
+                        alt="Phone screenshot"
+                        className="w-7 h-7 rounded object-cover border border-white/20 shrink-0"
+                      />
+                    )}
+                    <span className="text-xs text-zinc-100 truncate">
+                      Phone SS · <span className="font-mono-num text-orange-400">Ctrl+V ready</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void window.bubob?.openFile(incomingShotToast.filePath);
+                      setIncomingShotToast(null);
+                    }}
+                    className="rounded-md px-2 py-0.5 text-[11px] bg-zinc-100 text-zinc-950 font-medium shrink-0"
+                  >
+                    Open
+                  </button>
+                </div>
               ) : incomingToast ? (
                 <div
                   onClick={(e) => {
@@ -1102,6 +1151,18 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void window.bubob?.setStandbyMode()}
+                    title="Bubob Standby Lock Display (Ctrl+Alt+L)"
+                    className={`p-1.5 rounded-lg transition-colors ${
+                      snapshot.standbyActive
+                        ? 'bg-orange-500/20 text-orange-300'
+                        : 'text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
                   <button
                     type="button"
                     onClick={() => openView(view === 'ask' ? 'pulse' : 'ask')}
@@ -1341,7 +1402,13 @@ export default function App() {
                 )}
                 {view === 'widgets' && <WidgetsPanel snapshot={snapshot} />}
                 {view === 'clip' && <ClipboardPanel clipboard={snapshot.clipboard} />}
-                {view === 'shelf' && <ShelfPanel files={snapshot.files} dropDir={snapshot.dropDir} />}
+                {view === 'shelf' && (
+                  <ShelfPanel
+                    files={snapshot.files}
+                    screenshots={snapshot.screenshots}
+                    dropDir={snapshot.dropDir}
+                  />
+                )}
                 {view === 'tools' && (
                   <ToolsPanel
                     snapshot={snapshot}

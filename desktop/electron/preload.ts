@@ -15,6 +15,7 @@ import {
   PomodoroPhase,
   PowerAction,
   ReminderItem,
+  SyncedScreenshotItem,
   TransferFileItem,
   WidgetsState,
 } from '../shared/types';
@@ -56,6 +57,12 @@ export interface BubobDesktopApi {
   ) => Promise<MeetingNote | null>;
   deleteMeeting: (id: string) => Promise<boolean>;
   openMeetingNotepad: (id: string) => Promise<boolean>;
+  // 2-Way Screenshots & Standby Lock Screen
+  copyScreenshot: (id: string) => Promise<boolean>;
+  deleteScreenshot: (id: string) => Promise<boolean>;
+  openScreenshotsFolder: () => Promise<void>;
+  setStandbyMode: (active?: boolean) => Promise<boolean>;
+  lockWindowsOs: () => Promise<void>;
   pomodoroAction: (action: 'start' | 'pause' | 'toggle' | 'reset' | 'skip' | 'mode', phase?: PomodoroPhase) => Promise<unknown>;
   mediaControl: (action: 'play_pause' | 'next' | 'prev' | 'stop') => Promise<unknown>;
   resolveApproval: (id: string, decision: 'allow' | 'deny') => Promise<boolean>;
@@ -131,6 +138,7 @@ export interface BubobDesktopApi {
   onIncomingFile: (callback: (file: TransferFileItem) => void) => () => void;
   onAgentCompleted: (callback: (session: LiveAgentSession) => void) => () => void;
   onNotificationAlert: (callback: (notif: NotificationItem) => void) => () => void;
+  onIncomingScreenshot: (callback: (shot: SyncedScreenshotItem) => void) => () => void;
   onOpenAskScreen: (callback: () => void) => () => void;
 }
 
@@ -150,6 +158,11 @@ const api: BubobDesktopApi = {
   updateMeeting: (id, patch) => ipcRenderer.invoke('bubob:meetings:update', id, patch),
   deleteMeeting: (id) => ipcRenderer.invoke('bubob:meetings:delete', id),
   openMeetingNotepad: (id) => ipcRenderer.invoke('bubob:meetings:open-notepad', id),
+  copyScreenshot: (id) => ipcRenderer.invoke('bubob:screenshots:copy', id),
+  deleteScreenshot: (id) => ipcRenderer.invoke('bubob:screenshots:delete', id),
+  openScreenshotsFolder: () => ipcRenderer.invoke('bubob:screenshots:open-folder'),
+  setStandbyMode: (active) => ipcRenderer.invoke('bubob:standby:set', active),
+  lockWindowsOs: () => ipcRenderer.invoke('bubob:standby:os-lock'),
   pomodoroAction: (action, phase) => ipcRenderer.invoke('bubob:pomodoro', action, phase),
   mediaControl: (action) => ipcRenderer.invoke('bubob:media:control', action),
   resolveApproval: (id, decision) => ipcRenderer.invoke('bubob:approval:resolve', id, decision),
@@ -236,6 +249,11 @@ const api: BubobDesktopApi = {
     const listener = (_evt: Electron.IpcRendererEvent, notif: NotificationItem) => callback(notif);
     ipcRenderer.on('bubob:notification:alert', listener);
     return () => ipcRenderer.removeListener('bubob:notification:alert', listener);
+  },
+  onIncomingScreenshot: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, shot: SyncedScreenshotItem) => callback(shot);
+    ipcRenderer.on('bubob:screenshot:incoming', listener);
+    return () => ipcRenderer.removeListener('bubob:screenshot:incoming', listener);
   },
   onOpenAskScreen: (callback) => {
     const listener = () => callback();

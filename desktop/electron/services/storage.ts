@@ -11,6 +11,7 @@ import {
   MeetingNote,
   PairedDevice,
   ReminderItem,
+  SyncedScreenshotItem,
   TransferFileItem,
   WidgetsState,
 } from '../../shared/types';
@@ -249,6 +250,14 @@ export class LocalStorageService {
 
   saveMeetings(items: MeetingNote[]): void {
     this.writeJson('meetings.json', items);
+  }
+
+  loadScreenshots(): SyncedScreenshotItem[] {
+    return this.readJson<SyncedScreenshotItem[]>('screenshots.json', []);
+  }
+
+  saveScreenshots(items: SyncedScreenshotItem[]): void {
+    this.writeJson('screenshots.json', items);
   }
 
   private readJson<T>(filename: string, fallback: T): T {

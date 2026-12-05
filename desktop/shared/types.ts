@@ -161,6 +161,16 @@ export interface MediaNowPlaying {
   timestamp: number;
 }
 
+export interface SyncedScreenshotItem {
+  id: string;
+  name: string;
+  source: 'pc' | 'phone';
+  sizeBytes: number;
+  filePath: string;
+  thumbnailDataUrl: string;
+  createdAt: number;
+}
+
 export interface TransferFileItem {
   id: string;
   name: string;
@@ -571,6 +581,8 @@ export interface HubSnapshot {
   media: MediaNowPlaying;
   lyrics: SyncedLyricsState;
   files: TransferFileItem[];
+  screenshots: SyncedScreenshotItem[];
+  standbyActive: boolean;
   dropDir: string;
   clipboard: ClipboardState;
   reminders: ReminderItem[];

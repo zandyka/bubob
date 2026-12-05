@@ -13,8 +13,10 @@ class PhoneMicChunk {
 class PhoneMicService {
   static const _method = MethodChannel('bubob/audio');
   static const _events = EventChannel('bubob/audio_stream');
+  static const _screenshotEvents = EventChannel('bubob/screenshots_stream');
 
   StreamSubscription<dynamic>? _sub;
+  StreamSubscription<dynamic>? _ssSub;
 
   bool get isSupported => Platform.isAndroid;
 
@@ -133,6 +135,87 @@ class PhoneMicService {
       return await _method.invokeMethod<bool>('openExternalApp', {
             'packageName': packageName,
             'fallbackUrl': fallbackUrl,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> ensureImagesPermission() async {
+    if (!isSupported) return false;
+    try {
+      final has = await _method.invokeMethod<bool>('hasImagesPermission') ?? false;
+      if (has) return true;
+      return await _method.invokeMethod<bool>('requestImagesPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> startScreenshotWatcher({
+    required void Function(String path, String name, String mimeType) onNewScreenshot,
+  }) async {
+    if (!isSupported) return false;
+    final ok = await ensureImagesPermission();
+    if (!ok) return false;
+
+    await stopScreenshotWatcher();
+    _ssSub = _screenshotEvents.receiveBroadcastStream().listen(
+      (event) {
+        if (event is Map) {
+          final p = (event['path'] as String?) ?? '';
+          final n = (event['name'] as String?) ?? 'phone_ss.png';
+          final m = (event['mimeType'] as String?) ?? 'image/png';
+          if (p.isNotEmpty) onNewScreenshot(p, n, m);
+        }
+      },
+      onError: (_) {},
+    );
+
+    final started = await _method.invokeMethod<bool>('startScreenshotWatcher') ?? false;
+    if (!started) {
+      await _ssSub?.cancel();
+      _ssSub = null;
+    }
+    return started;
+  }
+
+  Future<void> stopScreenshotWatcher() async {
+    await _ssSub?.cancel();
+    _ssSub = null;
+    if (!isSupported) return;
+    try {
+      await _method.invokeMethod('stopScreenshotWatcher');
+    } catch (_) {}
+  }
+
+  Future<({String path, String name, String mimeType})?> getLatestPhoneScreenshot() async {
+    if (!isSupported) return null;
+    final ok = await ensureImagesPermission();
+    if (!ok) return null;
+    final raw = await _method.invokeMethod<Map<dynamic, dynamic>>('getLatestPhoneScreenshot');
+    if (raw == null) return null;
+    final p = (raw['path'] as String?) ?? '';
+    if (p.isEmpty) return null;
+    return (
+      path: p,
+      name: (raw['name'] as String?) ?? 'phone_ss.png',
+      mimeType: (raw['mimeType'] as String?) ?? 'image/png',
+    );
+  }
+
+  Future<bool> saveImageToGallery({
+    required Uint8List bytes,
+    required String name,
+    String mimeType = 'image/png',
+  }) async {
+    if (!isSupported) return false;
+    try {
+      return await _method.invokeMethod<bool>('saveImageToGallery', {
+            'bytes': bytes,
+            'name': name,
+            'mimeType': mimeType,
           }) ??
           false;
     } catch (_) {

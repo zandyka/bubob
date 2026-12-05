@@ -52,6 +52,7 @@ import { MonevBridgeService } from './services/monevBridgeService';
 import { NotificationCenterService } from './services/notificationService';
 import { PomodoroService } from './services/pomodoroService';
 import { askVisionModel } from './services/screenChatService';
+import { ScreenshotSyncService } from './services/screenshotSyncService';
 import { ShutdownTimerService } from './services/shutdownTimer';
 import { LocalStorageService } from './services/storage';
 import { WidgetDataService } from './services/widgetDataService';
@@ -62,6 +63,7 @@ const ISLAND_CANVAS_HEIGHT = 700;
 
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
+let standbyWindow: BrowserWindow | null = null;
 let webDrawerWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let storage: LocalStorageService;
@@ -74,6 +76,7 @@ let agentMonitor: AgentMonitorService;
 let agentApprovals: AgentApprovalService;
 let fileTransfer: FileTransferService;
 let fileExplorer: FileExplorerService;
+let screenshotSync: ScreenshotSyncService;
 let clipboardHistory: ClipboardHistoryService;
 let notificationCenter: NotificationCenterService;
 let widgetData: WidgetDataService;
@@ -190,6 +193,8 @@ function buildSnapshot(): HubSnapshot {
     media: latestMedia,
     lyrics: lyricsService.getState(),
     files: fileTransfer.listFiles(),
+    screenshots: screenshotSync.list(),
+    standbyActive: Boolean(standbyWindow && !standbyWindow.isDestroyed()),
     dropDir: fileTransfer.getDropDir(),
     clipboard: clipboardHistory.getState(),
     reminders: notificationCenter.getReminders(),
@@ -229,6 +234,66 @@ function pushSnapshotToUi(): void {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     overlayWindow.webContents.send('bubob:snapshot', snap);
   }
+  if (standbyWindow && !standbyWindow.isDestroyed()) {
+    standbyWindow.webContents.send('bubob:snapshot', snap);
+  }
+}
+
+function setStandbyWindowActive(active?: boolean): boolean {
+  const currentlyOpen = Boolean(standbyWindow && !standbyWindow.isDestroyed());
+  const next = active === undefined ? !currentlyOpen : active;
+
+  if (!next) {
+    if (standbyWindow && !standbyWindow.isDestroyed()) {
+      standbyWindow.close();
+    }
+    standbyWindow = null;
+    pushSnapshotToUi();
+    apiServer?.broadcast('standby', { active: false });
+    return false;
+  }
+
+  if (standbyWindow && !standbyWindow.isDestroyed()) {
+    standbyWindow.show();
+    standbyWindow.focus();
+    return true;
+  }
+
+  const display = screen.getPrimaryDisplay();
+  const { x, y, width, height } = display.bounds;
+  const win = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    frame: false,
+    fullscreen: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    backgroundColor: '#070709',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.on('closed', () => {
+    standbyWindow = null;
+    pushSnapshotToUi();
+    apiServer?.broadcast('standby', { active: false });
+  });
+  loadRendererUrl(win, 'standby');
+  standbyWindow = win;
+  pushSnapshotToUi();
+  apiServer?.broadcast('standby', { active: true });
+  return true;
+}
+
+function makeThumbnailDataUrl(img: Electron.NativeImage): string {
+  const size = img.getSize();
+  const resized = size.width > 360 ? img.resize({ width: 360 }) : img;
+  return `data:image/jpeg;base64,${resized.toJPEG(72).toString('base64')}`;
 }
 
 function getTopCenterBounds() {
@@ -936,14 +1001,43 @@ function setupIpc(): void {
     const fullPath = path.join(capturesDir, filename);
     fs.writeFileSync(fullPath, buf);
     const img = nativeImage.createFromBuffer(buf);
+    screenshotSync.recordFromBuffer({
+      buffer: buf,
+      source: 'pc',
+      name: filename,
+      ext: 'jpg',
+      thumbnailDataUrl: makeThumbnailDataUrl(img),
+    });
+    // Mark PNG representation seen so clipboard watcher doesn't duplicate
+    screenshotSync.markHashSeen(img.toPNG());
     clipboard.writeImage(img);
     fileTransfer.sharePcFile(fullPath);
     notificationCenter.pushNotification({
-      title: 'Screenshot captured',
+      title: 'Screenshot synced to phone',
       body: `Saved & copied (${filename})`,
       source: 'system',
     });
     return { filePath: fullPath, copied: true };
+  });
+
+  // 2-Way Screenshots & Standby Display IPC
+  ipcMain.handle('bubob:screenshots:copy', (_evt, id: string) => {
+    const item = screenshotSync.getById(id);
+    if (!item || !fs.existsSync(item.filePath)) return false;
+    const img = nativeImage.createFromPath(item.filePath);
+    if (img.isEmpty()) return false;
+    screenshotSync.markHashSeen(img.toPNG());
+    clipboard.writeImage(img);
+    return true;
+  });
+  ipcMain.handle('bubob:screenshots:delete', (_evt, id: string) => screenshotSync.deleteItem(id));
+  ipcMain.handle('bubob:screenshots:open-folder', async () => {
+    await shell.openPath(screenshotSync.getDirectory());
+  });
+  ipcMain.handle('bubob:standby:set', (_evt, active?: boolean) => setStandbyWindowActive(active));
+  ipcMain.handle('bubob:standby:os-lock', async () => {
+    setStandbyWindowActive(false);
+    await winHelper.executePower('lock');
   });
 
   ipcMain.handle('bubob:capture:source-id', async () => {
@@ -1160,6 +1254,13 @@ async function bootstrap(): Promise<void> {
   });
 
   fileExplorer = new FileExplorerService();
+  screenshotSync = new ScreenshotSyncService(storage, undefined, (shots, latest) => {
+    pushSnapshotToUi();
+    apiServer?.broadcast('screenshots', shots);
+    if (latest && latest.source === 'phone' && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('bubob:screenshot:incoming', latest);
+    }
+  });
   antigravityMemory = new AntigravityMemoryService();
   meetingNotes = new MeetingNotesService(storage, settings, undefined, antigravityMemory);
   meetingNotes.setChangeListener(() => {
@@ -1242,6 +1343,7 @@ async function bootstrap(): Promise<void> {
     notifications: notificationCenter,
     widgets: widgetData,
     meetings: meetingNotes,
+    screenshots: screenshotSync,
     monevBridge,
     pomodoro,
     shutdownTimer,
@@ -1255,6 +1357,33 @@ async function bootstrap(): Promise<void> {
       pushSnapshotToUi();
       return settings;
     },
+    onPhoneScreenshotBuffer: (buf, name, mimeType) => {
+      const img = nativeImage.createFromBuffer(buf);
+      const ext = (mimeType || '').includes('jpeg') || (mimeType || '').includes('jpg') ? 'jpg' : 'png';
+      const thumb = img.isEmpty() ? '' : makeThumbnailDataUrl(img);
+      const item = screenshotSync.recordFromBuffer({
+        buffer: buf,
+        source: 'phone',
+        name,
+        ext,
+        thumbnailDataUrl: thumb,
+      });
+      let copied = false;
+      if (!img.isEmpty()) {
+        // Mark clipboard image hash so clipboard watcher doesn't re-sync it back as a PC shot
+        screenshotSync.markHashSeen(img.toPNG());
+        clipboard.writeImage(img);
+        copied = true;
+        if (thumb) clipboardHistory.recordImageDataUrl(thumb);
+      }
+      notificationCenter.pushNotification({
+        title: 'Screenshot from phone',
+        body: copied ? 'Ready to paste (Ctrl+V)' : (name || 'Saved to Bubob Screenshots'),
+        source: 'file',
+      });
+      return { item, copied };
+    },
+    onStandbyToggle: (active) => setStandbyWindowActive(active),
     getSnapshot: () => buildSnapshot(),
     onAudioUpdated: (audio) => {
       latestAudio = audio;
@@ -1310,6 +1439,11 @@ async function bootstrap(): Promise<void> {
       void toggleGlobalMicMute();
     });
   } catch { /* ignore */ }
+  try {
+    globalShortcut.register('Control+Alt+L', () => {
+      setStandbyWindowActive();
+    });
+  } catch { /* ignore */ }
 
   // Initial background widget data fetches
   void widgetData.refreshWeather(settings.weatherCity);
@@ -1353,6 +1487,16 @@ async function bootstrap(): Promise<void> {
         if (!img.isEmpty()) {
           const resized = img.getSize().width > 420 ? img.resize({ width: 420 }) : img;
           clipboardHistory.recordImageDataUrl(resized.toDataURL());
+          // Auto-sync Windows screenshots (Win+Shift+S / PrtSc) to Phone Bubob!
+          const pngBuf = img.toPNG();
+          if (pngBuf.length > 0 && !screenshotSync.hasHash(pngBuf)) {
+            screenshotSync.recordFromBuffer({
+              buffer: pngBuf,
+              source: 'pc',
+              ext: 'png',
+              thumbnailDataUrl: makeThumbnailDataUrl(img),
+            });
+          }
         }
       }
     } catch {

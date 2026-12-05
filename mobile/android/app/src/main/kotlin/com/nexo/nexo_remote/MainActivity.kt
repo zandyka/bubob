@@ -1,15 +1,20 @@
 package com.nexo.nexo_remote
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -21,6 +26,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
@@ -30,7 +36,9 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val METHOD_CHANNEL = "bubob/audio"
         private const val EVENT_CHANNEL = "bubob/audio_stream"
+        private const val SCREENSHOT_EVENT_CHANNEL = "bubob/screenshots_stream"
         private const val REQ_RECORD_AUDIO = 47821
+        private const val REQ_READ_IMAGES = 47822
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -40,6 +48,10 @@ class MainActivity : FlutterActivity() {
     private var recordThread: Thread? = null
     private val isStreaming = AtomicBoolean(false)
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingImagesPermResult: MethodChannel.Result? = null
+    private var screenshotEventSink: EventChannel.EventSink? = null
+    private var screenshotObserver: ContentObserver? = null
+    private var lastObservedScreenshotId: Long = -1L
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingSpeechResult: MethodChannel.Result? = null
 
@@ -64,6 +76,18 @@ class MainActivity : FlutterActivity() {
                 override fun onCancel(arguments: Any?) {
                     eventSink = null
                     stopAudioStream()
+                }
+            })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, SCREENSHOT_EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    screenshotEventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    screenshotEventSink = null
+                    stopScreenshotWatcher()
                 }
             })
 
@@ -132,6 +156,48 @@ class MainActivity : FlutterActivity() {
                         result.success(launched)
                     }
 
+                    "hasImagesPermission" -> {
+                        result.success(hasImagesPermission())
+                    }
+
+                    "requestImagesPermission" -> {
+                        if (hasImagesPermission()) {
+                            result.success(true)
+                        } else {
+                            pendingImagesPermResult = result
+                            val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                Manifest.permission.READ_MEDIA_IMAGES
+                            } else {
+                                Manifest.permission.READ_EXTERNAL_STORAGE
+                            }
+                            ActivityCompat.requestPermissions(this, arrayOf(perm), REQ_READ_IMAGES)
+                        }
+                    }
+
+                    "startScreenshotWatcher" -> {
+                        result.success(startScreenshotWatcher())
+                    }
+
+                    "stopScreenshotWatcher" -> {
+                        stopScreenshotWatcher()
+                        result.success(true)
+                    }
+
+                    "getLatestPhoneScreenshot" -> {
+                        result.success(copyLatestScreenshotToCache(onlyIfNew = false))
+                    }
+
+                    "saveImageToGallery" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val name = call.argument<String>("name") ?: "bubob_${System.currentTimeMillis()}.png"
+                        val mimeType = call.argument<String>("mimeType") ?: "image/png"
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.success(false)
+                        } else {
+                            result.success(saveImageToGallery(bytes, name, mimeType))
+                        }
+                    }
+
                     else -> result.notImplemented()
                 }
             }
@@ -147,6 +213,10 @@ class MainActivity : FlutterActivity() {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             pendingPermResult?.success(granted)
             pendingPermResult = null
+        } else if (requestCode == REQ_READ_IMAGES) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingImagesPermResult?.success(granted)
+            pendingImagesPermResult = null
         }
     }
 
@@ -551,9 +621,151 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
+    private fun hasImagesPermission(): Boolean {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun startScreenshotWatcher(): Boolean {
+        if (!hasImagesPermission()) return false
+        stopScreenshotWatcher()
+        // Baseline current newest screenshot ID so we only auto-push NEW screenshots taken after enabling
+        val baseline = queryLatestScreenshotMeta()
+        lastObservedScreenshotId = baseline?.first ?: -1L
+
+        val obs = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                super.onChange(selfChange, uri)
+                mainHandler.postDelayed({
+                    val found = copyLatestScreenshotToCache(onlyIfNew = true)
+                    if (found != null) {
+                        screenshotEventSink?.success(found)
+                    }
+                }, 450)
+            }
+        }
+        contentResolver.registerContentObserver(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            true,
+            obs
+        )
+        screenshotObserver = obs
+        return true
+    }
+
+    private fun stopScreenshotWatcher() {
+        screenshotObserver?.let {
+            try {
+                contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {
+            }
+        }
+        screenshotObserver = null
+    }
+
+    private fun queryLatestScreenshotMeta(): Triple<Long, String, String>? {
+        if (!hasImagesPermission()) return null
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.MIME_TYPE,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA
+        )
+        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+        try {
+            contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                null,
+                null,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+                val pathCol = cursor.getColumnIndex(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA
+                )
+                var checked = 0
+                while (cursor.moveToNext() && checked < 15) {
+                    checked++
+                    val id = cursor.getLong(idCol)
+                    val name = cursor.getString(nameCol) ?: ""
+                    val mime = cursor.getString(mimeCol) ?: "image/png"
+                    val relPath = if (pathCol >= 0) (cursor.getString(pathCol) ?: "") else ""
+                    val combined = "$relPath/$name".lowercase()
+                    if (combined.contains("bubob")) continue
+                    if (combined.contains("screenshot") || combined.contains("screen_shot") || combined.contains("screen-shot")) {
+                        return Triple(id, name, mime)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
+    private fun copyLatestScreenshotToCache(onlyIfNew: Boolean): Map<String, Any>? {
+        val meta = queryLatestScreenshotMeta() ?: return null
+        val (id, name, mime) = meta
+        if (onlyIfNew && id <= lastObservedScreenshotId) return null
+        lastObservedScreenshotId = id
+
+        val contentUri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString())
+        val outFile = File(cacheDir, "bubob_ss_${id}_${name.replace(Regex("[^a-zA-Z0-9._-]"), "_")}")
+        try {
+            contentResolver.openInputStream(contentUri)?.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return null
+            if (outFile.length() <= 0L) return null
+            return hashMapOf(
+                "id" to id,
+                "path" to outFile.absolutePath,
+                "name" to name,
+                "mimeType" to mime
+            )
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
+    private fun saveImageToGallery(bytes: ByteArray, name: String, mimeType: String): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Bubob")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                true
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Bubob")
+                dir.mkdirs()
+                val out = File(dir, name)
+                FileOutputStream(out).use { it.write(bytes) }
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     override fun onDestroy() {
         stopAudioStream()
         stopMeetingRecord()
+        stopScreenshotWatcher()
         stopSpeechToText()
         super.onDestroy()
     }

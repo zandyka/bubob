@@ -2,12 +2,19 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { DesktopOverlayApp } from './components/DesktopOverlayApp';
+import { StandbyLockScreenApp } from './components/StandbyLockScreenApp';
 import './index.css';
 
-const isOverlay = window.location.hash === '#overlay';
+const hash = window.location.hash;
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isOverlay ? <DesktopOverlayApp /> : <App />}
+    {hash === '#overlay' ? (
+      <DesktopOverlayApp />
+    ) : hash === '#standby' ? (
+      <StandbyLockScreenApp />
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );

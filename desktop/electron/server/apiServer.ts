@@ -31,6 +31,7 @@ import { MonevBridgeService } from '../services/monevBridgeService';
 import { NotificationCenterService } from '../services/notificationService';
 import { PomodoroService } from '../services/pomodoroService';
 import { askVisionModel } from '../services/screenChatService';
+import { ScreenshotSyncService } from '../services/screenshotSyncService';
 import { ShutdownTimerService } from '../services/shutdownTimer';
 import { WidgetDataService } from '../services/widgetDataService';
 import { AuthService } from './auth';
@@ -79,12 +80,15 @@ export interface ApiServerDeps {
   notifications?: NotificationCenterService;
   widgets?: WidgetDataService;
   meetings?: MeetingNotesService;
+  screenshots?: ScreenshotSyncService;
   monevBridge?: MonevBridgeService;
   pomodoro: PomodoroService;
   shutdownTimer: ShutdownTimerService;
   system: RemoteSystemAdapter;
   getSettings: () => AppSettings;
   onUpdateSettings?: (partial: Partial<AppSettings>) => AppSettings;
+  onPhoneScreenshotBuffer?: (buf: Buffer, name?: string, mimeType?: string) => { item: unknown; copied: boolean };
+  onStandbyToggle?: (active?: boolean) => boolean;
   getSnapshot: () => HubSnapshot;
   onAudioUpdated?: (audio: AudioState) => void;
   onMicUpdated?: (mic: MicState) => void;
@@ -815,6 +819,61 @@ export class RemoteApiServer {
       const ok = this.deps.meetings.deleteMeeting(req.params.id);
       this.broadcast('meetings', this.deps.meetings.list());
       res.json({ ok });
+    });
+
+    // --- 2-Way Instant Screenshot Sync (Phone <-> Laptop) ---
+    this.app.get('/api/screenshots', (_req, res) => {
+      res.json({ screenshots: this.deps.screenshots?.list() ?? [] });
+    });
+
+    this.app.get('/api/screenshots/:id/image', (req, res) => {
+      const item = this.deps.screenshots?.getById(req.params.id);
+      if (!item || !fs.existsSync(item.filePath)) {
+        res.status(404).json({ error: 'Screenshot not found' });
+        return;
+      }
+      const ext = item.filePath.toLowerCase().endsWith('.jpg') || item.filePath.toLowerCase().endsWith('.jpeg')
+        ? 'image/jpeg'
+        : 'image/png';
+      res.setHeader('Content-Type', ext);
+      fs.createReadStream(item.filePath).pipe(res);
+    });
+
+    this.app.post(
+      '/api/screenshots/upload',
+      express.raw({ type: ['image/*', 'application/octet-stream'], limit: '25mb' }),
+      (req, res) => {
+        if (!this.deps.onPhoneScreenshotBuffer) {
+          res.status(501).json({ error: 'Screenshot sync unavailable' });
+          return;
+        }
+        const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        if (buf.length === 0) {
+          res.status(400).json({ error: 'Empty image upload' });
+          return;
+        }
+        const rawName = req.headers['x-screenshot-name'];
+        const name = typeof rawName === 'string' ? decodeURIComponent(rawName) : undefined;
+        const mimeType = typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : 'image/png';
+        const result = this.deps.onPhoneScreenshotBuffer(buf, name, mimeType);
+        res.json({ ok: true, ...result });
+      },
+    );
+
+    this.app.delete('/api/screenshots/:id', (req, res) => {
+      const ok = this.deps.screenshots?.deleteItem(req.params.id) ?? false;
+      res.json({ ok });
+    });
+
+    // --- Bubob Full-Screen Ambient / Standby Lock Display ---
+    this.app.post('/api/standby', (req, res) => {
+      const parsed = z.object({ active: z.boolean().optional() }).safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid standby payload' });
+        return;
+      }
+      const active = this.deps.onStandbyToggle?.(parsed.data.active) ?? false;
+      res.json({ ok: true, standbyActive: active });
     });
 
     this.app.get('/api/processes', async (req, res) => {

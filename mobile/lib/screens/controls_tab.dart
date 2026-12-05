@@ -195,9 +195,35 @@ class _ControlsTabState extends State<ControlsTab> {
 
         const SizedBox(height: 12),
 
-        // Bubob Quick Controls: Global PC Mic Mute, Color Picker, Windows Snip
+        // Bubob Quick Controls: Standby Display, Global PC Mic Mute, Color Picker, Windows Snip
         Row(
           children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  ctrl.toggleStandbyDisplay();
+                },
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: ctrl.snapshot.standbyActive ? NexoColors.accentMuted : NexoColors.surfaceGlass,
+                  foregroundColor: ctrl.snapshot.standbyActive ? NexoColors.accent : NexoColors.textPrimary,
+                  side: BorderSide(
+                    color: ctrl.snapshot.standbyActive ? NexoColors.accentBorder : NexoColors.border,
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                icon: Icon(
+                  ctrl.snapshot.standbyActive ? Icons.tv_off_rounded : Icons.monitor_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  ctrl.snapshot.standbyActive ? 'Exit Standby' : 'Standby UI',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () {
@@ -215,13 +241,13 @@ class _ControlsTabState extends State<ControlsTab> {
                 ),
                 icon: Icon(ctrl.snapshot.mic.muted ? Icons.mic_off_rounded : Icons.mic_rounded, size: 16),
                 label: Text(
-                  ctrl.snapshot.mic.muted ? 'PC Mic Muted' : 'Mute PC Mic',
+                  ctrl.snapshot.mic.muted ? 'Mic Muted' : 'Mute Mic',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            OutlinedButton.icon(
+            OutlinedButton(
               onPressed: () async {
                 HapticFeedback.lightImpact();
                 try {
@@ -235,11 +261,10 @@ class _ControlsTabState extends State<ControlsTab> {
                 backgroundColor: NexoColors.surfaceGlass,
                 foregroundColor: NexoColors.textPrimary,
                 side: const BorderSide(color: NexoColors.border),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-              icon: const Icon(Icons.colorize_rounded, size: 16, color: NexoColors.textSecondary),
-              label: const Text('Color', style: TextStyle(fontSize: 12)),
+              child: const Icon(Icons.colorize_rounded, size: 16, color: NexoColors.textSecondary),
             ),
             const SizedBox(width: 8),
             OutlinedButton(
@@ -251,7 +276,7 @@ class _ControlsTabState extends State<ControlsTab> {
                 backgroundColor: NexoColors.surfaceGlass,
                 foregroundColor: NexoColors.textPrimary,
                 side: const BorderSide(color: NexoColors.border),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               child: const Icon(Icons.content_cut_rounded, size: 16),

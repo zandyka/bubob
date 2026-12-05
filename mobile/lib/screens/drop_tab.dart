@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -17,7 +18,7 @@ class DropTab extends StatefulWidget {
 }
 
 class _DropTabState extends State<DropTab> {
-  int _mode = 0; // 0 = Drop, 1 = Explorer
+  int _mode = 0; // 0 = Drop, 1 = 2-Way Screenshots, 2 = Explorer
   List<FsBookmark> _roots = [];
   FsListing? _listing;
   bool _loadingFs = false;
@@ -264,7 +265,7 @@ class _DropTabState extends State<DropTab> {
 
     return Column(
       children: [
-        // Crisp monochrome segmented switch: Drop | Explorer
+        // Crisp monochrome segmented switch: Drop | SS | Explorer
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Container(
@@ -283,10 +284,15 @@ class _DropTabState extends State<DropTab> {
                   onTap: () => setState(() => _mode = 0),
                 ),
                 _SegmentBtn(
-                  label: 'PC Explorer',
+                  label: 'SS (${ctrl.snapshot.screenshots.length})',
                   selected: _mode == 1,
+                  onTap: () => setState(() => _mode = 1),
+                ),
+                _SegmentBtn(
+                  label: 'Explorer',
+                  selected: _mode == 2,
                   onTap: () {
-                    setState(() => _mode = 1);
+                    setState(() => _mode = 2);
                     _initExplorer();
                   },
                 ),
@@ -296,7 +302,11 @@ class _DropTabState extends State<DropTab> {
         ),
 
         Expanded(
-          child: _mode == 0 ? _buildDropView(context, ctrl) : _buildExplorerView(context, ctrl),
+          child: _mode == 0
+              ? _buildDropView(context, ctrl)
+              : _mode == 1
+                  ? _buildScreenshotsView(context, ctrl)
+                  : _buildExplorerView(context, ctrl),
         ),
       ],
     );
@@ -479,6 +489,283 @@ class _DropTabState extends State<DropTab> {
                 ),
               );
             }),
+        ],
+      ),
+    );
+  }
+
+  void _openScreenshotPreview(BuildContext context, RemoteController ctrl, SyncedScreenshotItem item) {
+    final futureBytes = ctrl.fetchFullScreenshotBytes(item.id);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NexoColors.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: NexoColors.border),
+      ),
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.78,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 10, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${item.source == 'pc' ? 'PC' : 'HP'} · ${item.name}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: NexoColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final saved = await ctrl.saveSyncedScreenshotToGallery(item);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(saved ? 'Tersimpan ke Galeri HP (Pictures/Bubob)' : 'Gagal menyimpan gambar'),
+                          ),
+                        );
+                      }
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: NexoColors.textPrimary,
+                      foregroundColor: NexoColors.bg,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 16),
+                    label: const Text('Simpan', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () async {
+                      await ctrl.deleteSyncedScreenshot(item.id);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18, color: NexoColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(color: NexoColors.borderSubtle, height: 1),
+            Expanded(
+              child: FutureBuilder<Uint8List>(
+                future: futureBytes,
+                builder: (_, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator(strokeWidth: 2, color: NexoColors.accent));
+                  }
+                  if (!snap.hasData) {
+                    return const Center(
+                      child: Text('Gagal memuat gambar penuh', style: TextStyle(color: NexoColors.textMuted, fontSize: 12)),
+                    );
+                  }
+                  return InteractiveViewer(
+                    maxScale: 5.0,
+                    child: Center(child: Image.memory(snap.data!, fit: BoxFit.contain)),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScreenshotsView(BuildContext context, RemoteController ctrl) {
+    final shots = ctrl.snapshot.screenshots;
+
+    return RefreshIndicator(
+      color: NexoColors.accent,
+      backgroundColor: NexoColors.surface,
+      onRefresh: () => ctrl.refreshSnapshot(),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+        children: [
+          // Auto-sync Phone Screenshots toggle + Instant Send Latest button
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: bubobGlassBox(radius: 12),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Auto-sync SS HP → Laptop',
+                            style: TextStyle(color: NexoColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w500),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'SS di HP otomatis muncul di Notch & siap Ctrl+V di PC',
+                            style: TextStyle(color: NexoColors.textMuted, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: ctrl.autoScreenshotSync,
+                      activeThumbColor: NexoColors.accent,
+                      onChanged: (v) async {
+                        final ok = await ctrl.setAutoScreenshotSync(v);
+                        if (v && !ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Izin akses foto/gambar diperlukan untuk auto-sync SS')),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: ctrl.syncingScreenshot
+                            ? null
+                            : () async {
+                                HapticFeedback.lightImpact();
+                                try {
+                                  final ok = await ctrl.syncLatestPhoneScreenshot();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(ok
+                                            ? 'SS terbaru dikirim ke Laptop (siap Ctrl+V)'
+                                            : 'Tidak ditemukan screenshot di folder Screenshots HP'),
+                                      ),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                                    );
+                                  }
+                                }
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: NexoColors.textPrimary,
+                          foregroundColor: NexoColors.bg,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                        ),
+                        icon: const Icon(Icons.north_east_rounded, size: 16),
+                        label: Text(
+                          ctrl.syncingScreenshot ? 'Mengirim...' : 'Kirim SS Terbaru',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: ctrl.syncingScreenshot
+                          ? null
+                          : () async {
+                              final picked = await FilePicker.pickFiles(type: FileType.image);
+                              if (picked.isEmpty || picked.first.path == null) return;
+                              await ctrl.uploadPhoneScreenshotFile(
+                                File(picked.first.path!),
+                                name: picked.first.name,
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Gambar dikirim ke Laptop (siap Ctrl+V)')),
+                                );
+                              }
+                            },
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: NexoColors.surface,
+                        foregroundColor: NexoColors.textPrimary,
+                        side: const BorderSide(color: NexoColors.border),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                      ),
+                      icon: const Icon(Icons.photo_library_outlined, size: 16),
+                      label: const Text('Pilih', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          if (shots.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Text(
+                'Screenshot dari Laptop (Win+Shift+S / PrtSc / Shot) dan dari HP akan langsung muncul di sini.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: NexoColors.textMuted, fontSize: 12, height: 1.5),
+              ),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: shots.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.18,
+              ),
+              itemBuilder: (ctx, idx) {
+                final shot = shots[idx];
+                Uint8List? thumbBytes;
+                if (shot.thumbnailDataUrl.contains(',')) {
+                  try {
+                    thumbBytes = base64Decode(shot.thumbnailDataUrl.split(',').last);
+                  } catch (_) {}
+                }
+                return GestureDetector(
+                  onTap: () => _openScreenshotPreview(context, ctrl, shot),
+                  child: Container(
+                    decoration: bubobGlassBox(radius: 11),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (thumbBytes != null)
+                          Image.memory(thumbBytes, fit: BoxFit.cover)
+                        else
+                          const Center(child: Icon(Icons.image_outlined, color: NexoColors.textMuted)),
+                        Positioned(
+                          top: 6,
+                          left: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xCC09090B),
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: NexoColors.border),
+                            ),
+                            child: Text(
+                              shot.source == 'pc' ? 'Laptop' : 'HP',
+                              style: NexoText.mono.copyWith(
+                                fontSize: 9.5,
+                                color: shot.source == 'pc' ? NexoColors.accent : NexoColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );

@@ -425,6 +425,33 @@ class MediaNowPlaying {
       );
 }
 
+class SyncedScreenshotItem {
+  final String id;
+  final String name;
+  final String source; // 'pc' | 'phone'
+  final int sizeBytes;
+  final String thumbnailDataUrl;
+  final int createdAt;
+
+  const SyncedScreenshotItem({
+    required this.id,
+    required this.name,
+    required this.source,
+    required this.sizeBytes,
+    required this.thumbnailDataUrl,
+    required this.createdAt,
+  });
+
+  factory SyncedScreenshotItem.fromJson(Map<String, dynamic> j) => SyncedScreenshotItem(
+        id: (j['id'] as String?) ?? '',
+        name: (j['name'] as String?) ?? 'screenshot.png',
+        source: (j['source'] as String?) ?? 'pc',
+        sizeBytes: (j['sizeBytes'] as num?)?.toInt() ?? 0,
+        thumbnailDataUrl: (j['thumbnailDataUrl'] as String?) ?? '',
+        createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class TransferFileItem {
   final String id;
   final String name;
@@ -796,6 +823,8 @@ class HubSnapshot {
   final MediaNowPlaying media;
   final SyncedLyricsState lyrics;
   final List<TransferFileItem> files;
+  final List<SyncedScreenshotItem> screenshots;
+  final bool standbyActive;
   final List<ReminderItem> reminders;
   final List<MeetingNote> meetings;
   final MemoryIndexStats memoryStats;
@@ -824,6 +853,8 @@ class HubSnapshot {
     this.media = const MediaNowPlaying(),
     this.lyrics = const SyncedLyricsState(),
     this.files = const [],
+    this.screenshots = const [],
+    this.standbyActive = false,
     this.reminders = const [],
     this.meetings = const [],
     this.memoryStats = const MemoryIndexStats(),
@@ -850,6 +881,8 @@ class HubSnapshot {
     MediaNowPlaying? media,
     SyncedLyricsState? lyrics,
     List<TransferFileItem>? files,
+    List<SyncedScreenshotItem>? screenshots,
+    bool? standbyActive,
     List<ReminderItem>? reminders,
     List<MeetingNote>? meetings,
     MemoryIndexStats? memoryStats,
@@ -875,6 +908,8 @@ class HubSnapshot {
         media: media ?? this.media,
         lyrics: lyrics ?? this.lyrics,
         files: files ?? this.files,
+        screenshots: screenshots ?? this.screenshots,
+        standbyActive: standbyActive ?? this.standbyActive,
         reminders: reminders ?? this.reminders,
         meetings: meetings ?? this.meetings,
         memoryStats: memoryStats ?? this.memoryStats,
@@ -937,6 +972,10 @@ class HubSnapshot {
       files: ((j['files'] as List?) ?? [])
           .map((e) => TransferFileItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
+      screenshots: ((j['screenshots'] as List?) ?? [])
+          .map((e) => SyncedScreenshotItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      standbyActive: (j['standbyActive'] as bool?) ?? false,
       reminders: ((j['reminders'] as List?) ?? [])
           .map((e) => ReminderItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),

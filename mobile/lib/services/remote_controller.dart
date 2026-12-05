@@ -40,6 +40,10 @@ class RemoteController extends ChangeNotifier {
   double _meetingRecordLevel = 0.0;
   bool _meetingProcessing = false;
 
+  // 2-Way Screenshot Auto-Sync state
+  bool _autoScreenshotSync = false;
+  bool _syncingScreenshot = false;
+
   WebSocketChannel? _channel;
   StreamSubscription? _wsSub;
   Timer? _reconnectTimer;
@@ -66,6 +70,8 @@ class RemoteController extends ChangeNotifier {
   bool get meetingRecording => _meetingRecording;
   double get meetingRecordLevel => _meetingRecordLevel;
   bool get meetingProcessing => _meetingProcessing;
+  bool get autoScreenshotSync => _autoScreenshotSync;
+  bool get syncingScreenshot => _syncingScreenshot;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -244,6 +250,13 @@ class RemoteController extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      if (type == 'screenshots' && data is List) {
+        _snapshot = _snapshot.copyWith(
+          screenshots: data.map((e) => SyncedScreenshotItem.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+        );
+        notifyListeners();
+        return;
+      }
       if (data is! Map) return;
       final d = Map<String, dynamic>.from(data);
 
@@ -283,6 +296,9 @@ class RemoteController extends ChangeNotifier {
           break;
         case 'shutdown_timer':
           _snapshot = _snapshot.copyWith(shutdownTimer: ShutdownTimerState.fromJson(d));
+          break;
+        case 'standby':
+          _snapshot = _snapshot.copyWith(standbyActive: (d['active'] as bool?) ?? false);
           break;
         case 'voice':
           if (d['active'] == false && _liveTalkActive) {
@@ -1131,6 +1147,110 @@ class RemoteController extends ChangeNotifier {
     await refreshSnapshot();
   }
 
+  // --- 2-Way Instant Screenshot Sync (Phone <-> Laptop) ---
+
+  Future<bool> setAutoScreenshotSync(bool enabled) async {
+    if (!enabled) {
+      await _micService.stopScreenshotWatcher();
+      _autoScreenshotSync = false;
+      notifyListeners();
+      return false;
+    }
+
+    final started = await _micService.startScreenshotWatcher(
+      onNewScreenshot: (path, name, mimeType) {
+        if (!_connected || _disposed) return;
+        unawaited(
+          uploadPhoneScreenshotFile(File(path), name: name, mimeType: mimeType).catchError((_) {}),
+        );
+      },
+    );
+    _autoScreenshotSync = started;
+    notifyListeners();
+    return started;
+  }
+
+  Future<void> uploadPhoneScreenshotFile(File file, {String? name, String mimeType = 'image/png'}) async {
+    final prof = _profile;
+    if (prof == null) throw Exception('Not paired with PC');
+    _syncingScreenshot = true;
+    notifyListeners();
+    try {
+      final bytes = await file.readAsBytes();
+      final res = await http
+          .post(
+            Uri.parse('${prof.httpBase}/api/screenshots/upload'),
+            headers: {
+              'Authorization': 'Bearer ${prof.token}',
+              'Content-Type': mimeType,
+              if (name != null && name.isNotEmpty) 'x-screenshot-name': Uri.encodeComponent(name),
+            },
+            body: bytes,
+          )
+          .timeout(const Duration(seconds: 30));
+      if (res.statusCode != 200) {
+        throw Exception(_extractError(res.body) ?? 'Screenshot upload failed');
+      }
+      await refreshSnapshot();
+    } finally {
+      _syncingScreenshot = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> syncLatestPhoneScreenshot() async {
+    final latest = await _micService.getLatestPhoneScreenshot();
+    if (latest == null) return false;
+    await uploadPhoneScreenshotFile(
+      File(latest.path),
+      name: latest.name,
+      mimeType: latest.mimeType,
+    );
+    try {
+      await File(latest.path).delete();
+    } catch (_) {}
+    return true;
+  }
+
+  Future<Uint8List> fetchFullScreenshotBytes(String id) async {
+    final prof = _profile;
+    if (prof == null) throw Exception('Not paired');
+    final res = await http
+        .get(Uri.parse('${prof.httpBase}/api/screenshots/$id/image'), headers: _headers)
+        .timeout(const Duration(seconds: 25));
+    if (res.statusCode != 200) {
+      throw Exception('Failed to load screenshot (${res.statusCode})');
+    }
+    return res.bodyBytes;
+  }
+
+  Future<bool> saveSyncedScreenshotToGallery(SyncedScreenshotItem item) async {
+    final bytes = await fetchFullScreenshotBytes(item.id);
+    final mime = item.name.toLowerCase().endsWith('.jpg') || item.name.toLowerCase().endsWith('.jpeg')
+        ? 'image/jpeg'
+        : 'image/png';
+    return _micService.saveImageToGallery(bytes: bytes, name: item.name, mimeType: mime);
+  }
+
+  Future<void> deleteSyncedScreenshot(String id) async {
+    final prof = _profile;
+    if (prof == null) return;
+    await http
+        .delete(Uri.parse('${prof.httpBase}/api/screenshots/$id'), headers: _headers)
+        .timeout(const Duration(seconds: 8));
+    await refreshSnapshot();
+  }
+
+  // --- Bubob Full-Screen Standby Display Toggle ---
+
+  Future<bool> toggleStandbyDisplay({bool? active}) async {
+    final res = await _post('/api/standby', {'active': ?active});
+    final next = (res['standbyActive'] as bool?) ?? false;
+    _snapshot = _snapshot.copyWith(standbyActive: next);
+    notifyListeners();
+    return next;
+  }
+
   // --- Remote Unlock via Sanctioned Service (Chrome Remote Desktop / Moonlight) ---
 
   Future<bool> launchRemoteUnlockApp(String provider) async {
@@ -1155,6 +1275,7 @@ class RemoteController extends ChangeNotifier {
     _disposed = true;
     unawaited(_micService.stopStreaming());
     unawaited(_micService.stopMeetingRecording());
+    unawaited(_micService.stopScreenshotWatcher());
     unawaited(_micService.stopSpeechToText());
     _disconnectWs();
     super.dispose();
