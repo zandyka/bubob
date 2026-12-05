@@ -1,0 +1,28 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.log
+.DS_Store
+
+# .NET win-helper
+win-helper/bin/
+win-helper/obj/
+
+# Flutter mobile
+mobile/.dart_tool/
+mobile/.idea/
+mobile/*.iml
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/build/
+mobile/.packages
+mobile/android/.gradle/
+mobile/android/local.properties
+
+# Local secrets / user data
+.env
+.env.local
+*.apk
+*.keystore
+*.jks

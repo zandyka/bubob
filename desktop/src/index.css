@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent !important;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #f4f4f5;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.font-mono-num {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Optical Smoked Glass Shell + Buttery Dynamic Island Spring Morph
+ * High-density graphite prevents unblurred desktop text bleed,
+ * while spring transitions keep expand/collapse/retract fluid at 60fps.
+ */
+.glass-shell {
+  transition:
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    max-height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    opacity 220ms ease,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width, max-height, border-radius, transform;
+  background-clip: padding-box;
+}
+
+.notch-ear {
+  transition: opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-liquid-glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.018) 22%, rgba(0, 0, 0, 0) 56%),
+    rgba(12, 12, 14, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.72),
+    0 24px 56px -10px rgba(0, 0, 0, 0.82),
+    0 4px 12px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.glass-acrylic {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 30%, rgba(0, 0, 0, 0) 65%),
+    rgba(19, 19, 22, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.7),
+    0 20px 48px -8px rgba(0, 0, 0, 0.76),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.glass-obsidian {
+  background: #08080a;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    0 22px 52px -8px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Inner frosted surfaces — genuinely blur internal ambient art/light layers */
+.glass-card {
+  background: rgba(255, 255, 255, 0.038);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.glass-card-hover {
+  transition: background-color 160ms ease, border-color 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-card-hover:hover {
+  background: rgba(255, 255, 255, 0.068);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.glass-input {
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f4f4f5;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.glass-input::placeholder {
+  color: #71717a;
+}
+
+.glass-input:focus {
+  border-color: rgba(249, 115, 22, 0.65);
+  background: rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.glass-divider {
+  border-color: rgba(255, 255, 255, 0.075);
+}
+
+/* Smooth organic motion keyframes */
+@keyframes bubob-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-1.5px); }
+}
+
+.bubob-float {
+  animation: bubob-float 3.4s ease-in-out infinite;
+}
+
+@keyframes bubob-music-bob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-1.4px) rotate(-2deg); }
+  75% { transform: translateY(-1.4px) rotate(2deg); }
+}
+
+.bubob-music-bob {
+  animation: bubob-music-bob 1.5s ease-in-out infinite;
+}
+
+@keyframes bubob-dizzy-wobble {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  75% { transform: rotate(10deg); }
+}
+
+.bubob-dizzy {
+  animation: bubob-dizzy-wobble 0.45s ease-in-out infinite;
+}
+
+@keyframes bubob-morph-pop {
+  0% { transform: scale(0.9); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.bubob-morph-pop {
+  animation: bubob-morph-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bubob-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.bubob-orbit {
+  transform-origin: 18px 18px;
+  animation: bubob-orbit 14s linear infinite;
+}
+
+@keyframes bubob-led-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.bubob-led-breathe {
+  animation: bubob-led-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes bubob-vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-spin {
+  animation: bubob-vinyl-spin 8s linear infinite;
+}
+
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+.eq-bar-1 { transform-origin: bottom; animation: eq-bar 0.72s ease-in-out infinite; }
+.eq-bar-2 { transform-origin: bottom; animation: eq-bar 0.54s ease-in-out 0.14s infinite; }
+.eq-bar-3 { transform-origin: bottom; animation: eq-bar 0.66s ease-in-out 0.28s infinite; }
+.eq-bar-4 { transform-origin: bottom; animation: eq-bar 0.58s ease-in-out 0.1s infinite; }
+
+@keyframes bubob-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.panel-enter {
+  animation: bubob-panel-in 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Quiet hairline scrollbar */
+.island-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.island-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.island-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+.island-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}

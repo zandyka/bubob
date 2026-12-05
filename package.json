@@ -1,0 +1,15 @@
+{
+  "name": "nexo-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bubob — Glassmorph Dynamic Notch, AI Monitor & Android Voice/Keyboard Deck",
+  "scripts": {
+    "build:helper": "dotnet build win-helper/WinHelper.csproj -c Release",
+    "dev:desktop": "npm --prefix desktop run dev",
+    "build:desktop": "npm --prefix desktop run build",
+    "test:desktop": "npm --prefix desktop test",
+    "typecheck:desktop": "npm --prefix desktop run typecheck",
+    "test:mobile": "cd mobile && flutter test",
+    "build:apk": "cd mobile && flutter build apk --release"
+  }
+}

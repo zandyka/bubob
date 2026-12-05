@@ -1,0 +1,115 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+
+/// Bubob Optical Smoked Glass Design System (unified with Desktop Glass Notch).
+/// Pure neutral obsidian-graphite surfaces + crisp specular hairlines + single warm tungsten accent (#F97316).
+class NexoColors {
+  static const bg = Color(0xFF09090B);
+  static const surface = Color(0xFF121214);
+  static const surfaceGlass = Color(0xD9141417);
+  static const surfaceRaised = Color(0xFF1A1A1E);
+  static const surfacePressed = Color(0xFF232328);
+  static const border = Color(0x1AFFFFFF);
+  static const borderSubtle = Color(0x10FFFFFF);
+  static const specularHighlight = Color(0x14FFFFFF);
+
+  static const textPrimary = Color(0xFFF4F4F5);
+  static const textSecondary = Color(0xFFA1A1AA);
+  static const textMuted = Color(0xFF71717A);
+
+  /// Single restrained accent — Warm Tungsten (live state, active progress, selection only)
+  static const accent = Color(0xFFF97316);
+  static const accentMuted = Color(0x1FF97316);
+  static const accentBorder = Color(0x59F97316);
+
+  /// Semantic status colors
+  static const danger = Color(0xFFEF4444);
+  static const dangerMuted = Color(0x22EF4444);
+  static const dangerBorder = Color(0x59EF4444);
+  static const success = Color(0xFF22C55E);
+}
+
+class NexoText {
+  static const mono = TextStyle(
+    fontFamily: 'monospace',
+    fontFeatures: [FontFeature.tabularFigures()],
+    color: NexoColors.textPrimary,
+  );
+
+  static TextStyle metric(double size, {Color color = NexoColors.textPrimary}) => TextStyle(
+        fontFamily: 'monospace',
+        fontFeatures: const [FontFeature.tabularFigures()],
+        fontSize: size,
+        fontWeight: FontWeight.w500,
+        letterSpacing: -0.4,
+        color: color,
+      );
+
+  static const sectionLabel = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    color: NexoColors.textSecondary,
+  );
+}
+
+/// Optical smoked-glass container decoration with subtle top specular sheen + neutral graphite base.
+BoxDecoration bubobGlassBox({
+  double radius = 14,
+  Color? color,
+  Color? borderColor,
+}) {
+  final base = color ?? NexoColors.surfaceGlass;
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: borderColor ?? NexoColors.border),
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color.alphaBlend(NexoColors.specularHighlight, base),
+        base,
+      ],
+      stops: const [0.0, 0.35],
+    ),
+  );
+}
+
+/// Real frosted smoked-glass surface using Flutter BackdropFilter blur + specular top lip.
+class BubobGlassSurface extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final double blur;
+  final EdgeInsetsGeometry? padding;
+  final Color? color;
+  final Color? borderColor;
+
+  const BubobGlassSurface({
+    super.key,
+    required this.child,
+    this.radius = 14,
+    this.blur = 18,
+    this.padding,
+    this.color,
+    this.borderColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: Container(
+          padding: padding,
+          decoration: bubobGlassBox(
+            radius: radius,
+            color: color,
+            borderColor: borderColor,
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}

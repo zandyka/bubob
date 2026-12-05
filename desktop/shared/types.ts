@@ -1,0 +1,602 @@
+export interface BrandConfig {
+  appName: string;
+  tagline: string;
+  customLogoUrl: string | null;
+}
+
+export const DEFAULT_BRAND: BrandConfig = {
+  appName: 'Bubob',
+  tagline: 'Glass Notch · AI Monitor · Phone Deck',
+  customLogoUrl: null,
+};
+
+export type IslandShape = 'notch' | 'island';
+export type GlassPreset = 'liquid-glass' | 'acrylic' | 'obsidian';
+export type MediaProgressStyle = 'sleek' | 'segmented' | 'waveform' | 'pixel' | 'minimal';
+export type VisualizerStyle = 'rounded' | 'pixel' | 'wave';
+
+export interface ActiveWindowInfo {
+  pid: number;
+  processName: string;
+  exePath: string;
+  windowTitle: string;
+  idleMs: number;
+  timestamp: number;
+}
+
+export interface TelemetryData {
+  cpuPercent: number;
+  ramPercent: number;
+  ramUsedGb: number;
+  ramTotalGb: number;
+  diskPercent: number;
+  diskUsedGb: number;
+  diskTotalGb: number;
+  hasBattery: boolean;
+  batteryPercent: number;
+  isCharging: boolean;
+  netDownKbps: number;
+  netUpKbps: number;
+  hostname: string;
+  uptimeSec: number;
+  timestamp: number;
+}
+
+export interface ProcessInfo {
+  pid: number;
+  name: string;
+  memMb: number;
+}
+
+export interface AudioAppSession {
+  pid: number;
+  processName: string;
+  displayName: string;
+  volume: number;
+  muted: boolean;
+  active: boolean;
+}
+
+export interface AudioDeviceItem {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  flow: 'output' | 'input';
+}
+
+export interface AudioDevicesState {
+  outputs: AudioDeviceItem[];
+  inputs: AudioDeviceItem[];
+}
+
+export interface MicState {
+  available: boolean;
+  muted: boolean;
+  volume: number;
+  deviceName: string;
+  inUse: boolean;
+  activeApps: string[];
+  callStartedAt: number | null;
+}
+
+export interface WaveOutDevice {
+  index: number;
+  name: string;
+  channels: number;
+}
+
+export interface VoiceIntercomState {
+  active: boolean;
+  speakerName: string;
+  level: number;
+  gain: number;
+  deviceIndex: number;
+  startedAt: number | null;
+  lastTranscript: string;
+}
+
+export interface SystemQuickState {
+  powerMode: 'balanced' | 'high_performance' | 'power_saver';
+  nightLight: boolean;
+  obsRunning: boolean;
+  isFullscreen: boolean;
+  fullscreenApp: string | null;
+  focusAssist: boolean;
+  timestamp: number;
+}
+
+export interface ColorPickResult {
+  x: number;
+  y: number;
+  r: number;
+  g: number;
+  b: number;
+  hex: string;
+  rgb: string;
+  hsl: string;
+  timestamp: number;
+}
+
+export interface AudioState {
+  available: boolean;
+  masterVolume: number;
+  masterMuted: boolean;
+  deviceName: string;
+  apps: AudioAppSession[];
+}
+
+export interface BrightnessState {
+  supported: boolean;
+  method: string;
+  brightness: number;
+}
+
+export interface LyricLine {
+  timeSec: number;
+  text: string;
+}
+
+export interface SyncedLyricsState {
+  trackKey: string;
+  synced: boolean;
+  lines: LyricLine[];
+  plainLyrics: string;
+  activeLineIndex: number;
+  activeLineText: string;
+  nextLineText: string;
+  source: 'lrclib' | 'none';
+}
+
+export interface MediaNowPlaying {
+  active: boolean;
+  isSpotify: boolean;
+  sourceApp: string;
+  title: string;
+  artist: string;
+  album: string;
+  status: 'playing' | 'paused' | 'stopped';
+  positionSec: number;
+  durationSec: number;
+  thumbnailDataUrl: string | null;
+  timestamp: number;
+}
+
+export interface TransferFileItem {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  direction: 'pc_to_phone' | 'phone_to_pc';
+  localPath: string;
+  createdAt: number;
+}
+
+export interface ClipboardItem {
+  id: string;
+  kind: 'text' | 'link' | 'image' | 'file';
+  text: string;
+  imageDataUrl?: string | null;
+  pinned: boolean;
+  createdAt: number;
+}
+
+export interface SnippetItem {
+  id: string;
+  title: string;
+  body: string;
+  tag: string;
+  createdAt: number;
+}
+
+export interface ClipboardState {
+  items: ClipboardItem[];
+  snippets: SnippetItem[];
+}
+
+export interface ReminderItem {
+  id: string;
+  title: string;
+  dueAt: number;
+  repeat: 'none' | 'daily' | 'weekdays' | 'weekly';
+  done: boolean;
+  snoozedUntil?: number | null;
+  createdAt: number;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  source: 'agent' | 'reminder' | 'file' | 'mic' | 'voice' | 'api' | 'system';
+  createdAt: number;
+  read: boolean;
+  reminderId?: string;
+}
+
+export interface CalendarEventItem {
+  id: string;
+  title: string;
+  startAt: number;
+  endAt: number;
+  location?: string;
+  source: 'local' | 'ics';
+}
+
+export interface CustomTileItem {
+  id: string;
+  label: string;
+  value: string;
+  color?: string;
+  expiresAt?: number | null;
+  updatedAt: number;
+}
+
+export interface TodoItem {
+  id: string;
+  text: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface WeatherWidgetData {
+  city: string;
+  tempC: number;
+  feelsLikeC: number;
+  condition: string;
+  weatherCode: number;
+  humidity: number;
+  windKph: number;
+  aqi: number;
+  aqiLabel: string;
+  sunrise: string;
+  sunset: string;
+  moonPhase: string;
+  updatedAt: number;
+}
+
+export interface WorldClockCity {
+  id: string;
+  label: string;
+  timeZone: string;
+}
+
+export interface SiteMonitorItem {
+  id: string;
+  name: string;
+  url: string;
+  ok: boolean;
+  statusCode: number;
+  latencyMs: number;
+  checkedAt: number;
+}
+
+export interface CurrencyRatesData {
+  base: string;
+  rates: Record<string, number>;
+  updatedAt: number;
+}
+
+export interface WebDrawerBookmark {
+  id: string;
+  name: string;
+  url: string;
+  kind: 'ai' | 'media' | 'stream' | 'dev';
+}
+
+export interface WidgetsState {
+  todos: TodoItem[];
+  quickNote: string;
+  weather: WeatherWidgetData | null;
+  worldClocks: WorldClockCity[];
+  siteMonitors: SiteMonitorItem[];
+  currency: CurrencyRatesData;
+  photos: string[]; // local file paths or data URLs
+  screenTimeSecToday: number;
+  overlayEnabled: boolean;
+  overlayWidgets: string[];
+}
+
+export interface CodingDayRecord {
+  date: string; // YYYY-MM-DD
+  totalSeconds: number;
+  byApp: Record<string, number>;
+  byProject: Record<string, number>;
+}
+
+export interface CodingStats {
+  isCodingNow: boolean;
+  isIdle: boolean;
+  activeApp: string | null;
+  activeProject: string | null;
+  activeWindowTitle: string;
+  todaySeconds: number;
+  weekSeconds: number;
+  streakDays: number;
+  byAppToday: Record<string, number>;
+  byProjectToday: Record<string, number>;
+  last7Days: Array<{ date: string; label: string; seconds: number }>;
+}
+
+export type AiSourceType = 'antigravity' | 'gemini_cli' | 'claude_code' | 'openrouter' | 'manual';
+
+export interface AiUsageEntry {
+  id: string;
+  timestamp: number;
+  date: string; // YYYY-MM-DD
+  source: AiSourceType;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  costUsd: number;
+  estimated: boolean;
+  note?: string;
+}
+
+export interface AiSourceSummary {
+  source: AiSourceType;
+  label: string;
+  todayTokens: number;
+  monthTokens: number;
+  todayCostUsd: number;
+  monthCostUsd: number;
+  estimated: boolean;
+  sessionsCount: number;
+}
+
+export interface AntigravityQuotaState {
+  windowHours: number;
+  limitTokens: number;
+  usedWindowTokens: number;
+  remainingTokens: number;
+  remainingPercent: number;
+  resetAt: number | null;
+  sessionsInWindow: number;
+  calibrated: boolean;
+  activeModel: string;
+}
+
+export interface AiTokenStats {
+  todayTokens: number;
+  todayInputTokens: number;
+  todayOutputTokens: number;
+  todayCostUsd: number;
+  monthTokens: number;
+  monthCostUsd: number;
+  sources: AiSourceSummary[];
+  recentEntries: AiUsageEntry[];
+  antigravityQuota: AntigravityQuotaState;
+  lastUpdated: number;
+}
+
+export interface MeetingActionItem {
+  id: string;
+  text: string;
+  done: boolean;
+  owner?: string;
+}
+
+export interface MeetingMemoryRef {
+  title: string;
+  fileName: string;
+  matchedTerms: string[];
+}
+
+export interface MemoryIndexStats {
+  totalDocs: number;
+  lastIndexedAt: number;
+  recentTopics: string[];
+}
+
+export interface MeetingNote {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  durationSec: number;
+  source: 'phone_audio' | 'phone_live' | 'desktop';
+  status: 'processing' | 'ready' | 'error';
+  transcript: string;
+  summary: string;
+  keyPoints: string[];
+  actionPlan: MeetingActionItem[];
+  matchedMemories?: MeetingMemoryRef[];
+  audioFilePath?: string | null;
+  markdownFilePath?: string | null;
+  error?: string;
+}
+
+export type PomodoroPhase = 'idle' | 'focus' | 'short_break' | 'long_break';
+
+export interface PomodoroState {
+  phase: PomodoroPhase;
+  running: boolean;
+  remainingSec: number;
+  totalSec: number;
+  completedFocusCycles: number;
+  focusMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+}
+
+export type AgentKind = 'antigravity' | 'claude_code' | 'codex' | 'hermes';
+export type AgentRunStatus = 'working' | 'waiting_approval' | 'completed' | 'idle';
+
+export interface LiveAgentSession {
+  id: string;
+  agent: AgentKind;
+  label: string;
+  project: string;
+  status: AgentRunStatus;
+  latestSummary: string;
+  updatedAt: number;
+}
+
+export interface PendingApprovalItem {
+  id: string;
+  agent: AgentKind;
+  toolName: string;
+  title: string;
+  detail: string;
+  createdAt: number;
+}
+
+export type VisionProvider = 'gemini' | 'openrouter' | 'openai' | 'anthropic';
+
+export interface ScreenChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  withScreen: boolean;
+  timestamp: number;
+  model?: string;
+}
+
+export type PowerAction = 'lock' | 'screen_off' | 'wake_screen' | 'sleep' | 'hibernate' | 'shutdown' | 'restart';
+
+export interface MonevReportPreview {
+  uraian: string;
+  pembelajaran: string;
+  kendala: string;
+  timestamp?: number;
+}
+
+export interface MonevBridgeState {
+  connected: boolean;
+  todayDate: string;
+  submittedToday: boolean;
+  lastSubmittedDate: string | null;
+  reminderEnabled: boolean;
+  todayReminderTime: string;
+  autoFallbackEnabled: boolean;
+  autoFallbackTime: string;
+  autoFallbackAutoSubmit: boolean;
+  lastReport: MonevReportPreview | null;
+  lastUpdated: number;
+}
+
+export interface ShutdownTimerState {
+  active: boolean;
+  action: PowerAction | null;
+  executeAt: number | null;
+  remainingSec: number;
+}
+
+export interface QuickShortcut {
+  id: string;
+  name: string;
+  icon: string;
+  kind: 'app' | 'url' | 'command';
+  target: string;
+  args?: string;
+}
+
+export interface PairedDevice {
+  id: string;
+  name: string;
+  tokenHash: string;
+  pairedAt: number;
+  lastSeenAt: number;
+}
+
+export interface PairingInfo {
+  pin: string;
+  expiresAt: number;
+  host: string;
+  allHosts: string[];
+  port: number;
+  pcName: string;
+  qrPayload: string;
+  qrDataUrl: string;
+}
+
+export interface AppSettings {
+  brand: BrandConfig;
+  alwaysOnTop: boolean;
+  autoStart: boolean;
+  autoRetract: boolean;
+  hiddenUntilHover: boolean;
+  dwellHoverMs: number;
+  islandShape: IslandShape;
+  glassPreset: GlassPreset;
+  albumTint: boolean;
+  mediaProgressStyle: MediaProgressStyle;
+  visualizerStyle: VisualizerStyle;
+  showLyrics: boolean;
+  gameStripEnabled: boolean;
+  useMascot: boolean;
+  completionSound: boolean;
+  islandOpacity: number;
+  idleThresholdSec: number;
+  weatherCity: string;
+  calendarIcsUrl: string;
+  webDrawerBookmarks: WebDrawerBookmark[];
+  trackedProcesses: string[];
+  enableAntigravityParser: boolean;
+  enableGeminiCliParser: boolean;
+  enableClaudeCodeParser: boolean;
+  antigravityQuotaWindowHours: number;
+  antigravityQuotaLimitTokens: number;
+  antigravityCalibratedRemainingPct: number | null;
+  antigravityCalibratedAt: number | null;
+  antigravityCalibratedBaselineTokens: number;
+  openRouterApiKey: string;
+  visionProvider: VisionProvider;
+  visionApiKey: string;
+  visionModel: string;
+  serverPort: number;
+  allowArbitraryTerminal: boolean;
+  shortcuts: QuickShortcut[];
+  modelPricingPer1M: Record<string, { input: number; output: number }>;
+}
+
+export interface HubSnapshot {
+  pcName: string;
+  connectedPhones: number;
+  telemetry: TelemetryData;
+  topProcesses: ProcessInfo[];
+  coding: CodingStats;
+  ai: AiTokenStats;
+  agents: LiveAgentSession[];
+  pendingApprovals: PendingApprovalItem[];
+  pomodoro: PomodoroState;
+  audio: AudioState;
+  audioDevices: AudioDevicesState;
+  waveOutDevices: WaveOutDevice[];
+  mic: MicState;
+  voiceIntercom: VoiceIntercomState;
+  systemQuick: SystemQuickState;
+  brightness: BrightnessState;
+  media: MediaNowPlaying;
+  lyrics: SyncedLyricsState;
+  files: TransferFileItem[];
+  dropDir: string;
+  clipboard: ClipboardState;
+  reminders: ReminderItem[];
+  notifications: NotificationItem[];
+  calendarEvents: CalendarEventItem[];
+  customTiles: CustomTileItem[];
+  meetings: MeetingNote[];
+  memoryStats: MemoryIndexStats;
+  widgets: WidgetsState;
+  webDrawerBookmarks: WebDrawerBookmark[];
+  lastColorPick: ColorPickResult | null;
+  monev: MonevBridgeState;
+  shutdownTimer: ShutdownTimerState;
+  shortcuts: QuickShortcut[];
+  allowArbitraryTerminal: boolean;
+  autoRetract: boolean;
+  hiddenUntilHover: boolean;
+  dwellHoverMs: number;
+  islandShape: IslandShape;
+  glassPreset: GlassPreset;
+  albumTint: boolean;
+  mediaProgressStyle: MediaProgressStyle;
+  visualizerStyle: VisualizerStyle;
+  showLyrics: boolean;
+  gameStripEnabled: boolean;
+  useMascot: boolean;
+  completionSound: boolean;
+  brand: BrandConfig;
+}
