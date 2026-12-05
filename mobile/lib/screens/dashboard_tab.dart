@@ -971,33 +971,21 @@ class _PillButton extends StatelessWidget {
   final IconData? icon;
   final VoidCallback onTap;
   final bool primary;
-  final bool active;
 
   const _PillButton({
     required this.label,
     required this.onTap,
     this.icon,
     this.primary = false,
-    this.active = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bg = primary
-        ? NexoColors.textPrimary
-        : active
-            ? NexoColors.accentMuted
-            : const Color(0x14FFFFFF);
-    final fg = primary
-        ? NexoColors.bg
-        : active
-            ? NexoColors.accent
-            : NexoColors.textPrimary;
+    final bg = primary ? NexoColors.textPrimary : const Color(0x14FFFFFF);
+    final fg = primary ? NexoColors.bg : NexoColors.textPrimary;
     return Material(
       color: bg,
-      shape: StadiumBorder(
-        side: BorderSide(color: active ? NexoColors.accentBorder : Colors.transparent),
-      ),
+      shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
