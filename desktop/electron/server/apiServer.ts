@@ -22,6 +22,7 @@ import {
 } from '../../shared/types';
 import { AgentApprovalService } from '../services/agentApprovalService';
 import { AgentMonitorService } from '../services/agentMonitorService';
+import { AgentRunnerService } from '../services/agentRunnerService';
 import { AiTokenTracker } from '../services/aiTokenTracker';
 import { ClipboardHistoryService } from '../services/clipboardService';
 import { FileExplorerService } from '../services/fileExplorerService';
@@ -67,6 +68,10 @@ export interface RemoteSystemAdapter {
   writeClipboard(text: string): void;
   openExternalUrl(url: string): Promise<void>;
   openLocalPath?(targetPath: string): Promise<void>;
+  /** Place the cursor at a normalized (0..1) point on the primary display. */
+  setCursorAbs?(nx: number, ny: number): Promise<void>;
+  /** Cursor position normalized to the primary display, for the phone's remote screen. */
+  getCursorNormalized?(): { x: number; y: number } | null;
 }
 
 export interface ApiServerDeps {
@@ -82,6 +87,7 @@ export interface ApiServerDeps {
   meetings?: MeetingNotesService;
   screenshots?: ScreenshotSyncService;
   monevBridge?: MonevBridgeService;
+  agentRunner?: AgentRunnerService;
   pomodoro: PomodoroService;
   shutdownTimer: ShutdownTimerService;
   system: RemoteSystemAdapter;
@@ -99,6 +105,26 @@ export interface ApiServerDeps {
   onClientCountChanged?: (count: number) => void;
 }
 
+/** Width/height from a JPEG's SOF marker (no image decoding needed). */
+export function jpegSize(buf: Buffer): { w: number; h: number } | null {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    const marker = buf[i + 1];
+    const len = buf.readUInt16BE(i + 2);
+    // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC)
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
 const PowerActionSchema = z.enum(['lock', 'screen_off', 'wake_screen', 'sleep', 'hibernate', 'shutdown', 'restart']);
 
 export class RemoteApiServer {
@@ -106,6 +132,8 @@ export class RemoteApiServer {
   private server: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private clients = new Set<WebSocket>();
+  private clientAddrs = new Map<WebSocket, string>();
+  private screenStreams = new Map<WebSocket, { timer: NodeJS.Timeout; busy: boolean; seq: number }>();
   private activeVoiceClient: WebSocket | null = null;
   private voiceState: VoiceIntercomState = {
     active: false,
@@ -124,6 +152,65 @@ export class RemoteApiServer {
 
   getConnectedCount(): number {
     return this.clients.size;
+  }
+
+  /** LAN IPv4 addresses of paired phones currently connected (used for scrcpy over Wi-Fi). */
+  getClientAddresses(): string[] {
+    const out = new Set<string>();
+    for (const addr of this.clientAddrs.values()) {
+      const v4 = addr.replace(/^::ffff:/, '');
+      if (v4 && v4 !== '127.0.0.1' && v4 !== '::1') out.add(v4);
+    }
+    return [...out];
+  }
+
+  /** Live PC screen → phone: JPEG frames over the existing authenticated WebSocket. */
+  private startScreenStream(ws: WebSocket, fpsIn: unknown, maxWidthIn: unknown, qualityIn: unknown): void {
+    this.stopScreenStream(ws);
+    const fps = Math.max(1, Math.min(15, Number(fpsIn) || 8));
+    const maxWidth = Math.max(320, Math.min(1920, Number(maxWidthIn) || 960));
+    const quality = Math.max(25, Math.min(85, Number(qualityIn) || 55));
+    const state = { timer: null as unknown as NodeJS.Timeout, busy: false, seq: 0 };
+    state.timer = setInterval(async () => {
+      // Skip a tick instead of queueing when capture is slower than the frame rate.
+      if (state.busy || ws.readyState !== WebSocket.OPEN) return;
+      if (ws.bufferedAmount > 1_500_000) return; // phone on slow Wi-Fi: let it drain
+      state.busy = true;
+      try {
+        const jpeg = await this.deps.system.captureScreenshotJpeg(maxWidth, quality);
+        const cursor = this.deps.system.getCursorNormalized?.() ?? null;
+        const size = jpegSize(jpeg);
+        state.seq++;
+        ws.send(
+          JSON.stringify({
+            type: 'screen_frame',
+            data: {
+              jpeg: jpeg.toString('base64'),
+              w: size?.w ?? maxWidth,
+              h: size?.h ?? Math.round((maxWidth * 9) / 16),
+              seq: state.seq,
+              ...(cursor ? { cx: cursor.x, cy: cursor.y } : {}),
+            },
+          }),
+        );
+      } catch {
+        // capture busy — try next tick
+      } finally {
+        state.busy = false;
+      }
+    }, Math.round(1000 / fps));
+    this.screenStreams.set(ws, state);
+    ws.send(JSON.stringify({ type: 'screen_state', data: { active: true, fps } }));
+  }
+
+  private stopScreenStream(ws: WebSocket): void {
+    const s = this.screenStreams.get(ws);
+    if (!s) return;
+    clearInterval(s.timer);
+    this.screenStreams.delete(ws);
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'screen_state', data: { active: false, fps: 0 } }));
+    }
   }
 
   getPort(): number {
@@ -168,6 +255,7 @@ export class RemoteApiServer {
             }
 
             this.clients.add(ws);
+            this.clientAddrs.set(ws, req.socket.remoteAddress ?? '');
             this.deps.onClientCountChanged?.(this.clients.size);
             ws.send(JSON.stringify({ type: 'snapshot', data: this.deps.getSnapshot() }));
 
@@ -177,6 +265,8 @@ export class RemoteApiServer {
 
             ws.on('close', () => {
               this.clients.delete(ws);
+              this.clientAddrs.delete(ws);
+              this.stopScreenStream(ws);
               if (this.activeVoiceClient === ws) {
                 this.activeVoiceClient = null;
                 void this.stopVoiceIntercom();
@@ -604,6 +694,44 @@ export class RemoteApiServer {
       } catch (err) {
         res.status(503).json({ error: err instanceof Error ? err.message : String(err) });
       }
+    });
+
+    // --- Headless AI agent runs (Claude Code / Codex / Gemini CLI) from the phone ---
+    this.app.post('/api/agents/run', (req, res) => {
+      const runner = this.deps.agentRunner;
+      if (!runner) {
+        res.status(501).json({ error: 'Agent runner not enabled' });
+        return;
+      }
+      const settings = this.deps.getSettings();
+      if (!settings.allowPhoneAgentPrompts) {
+        res.status(403).json({ error: 'Prompting agents from the phone is off. Turn it on in Bubob Control Center → Agents.' });
+        return;
+      }
+      const parsed = z
+        .object({
+          cli: z.enum(['claude_code', 'codex', 'gemini']),
+          prompt: z.string().min(1).max(8000),
+          cwd: z.string().max(1024).optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid agent run request' });
+        return;
+      }
+      try {
+        const cwd = AgentRunnerService.resolveCwd(parsed.data.cwd, settings.agentWorkspaces);
+        const run = runner.run(parsed.data.cli, parsed.data.prompt, cwd);
+        res.json({ ok: true, run });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+
+    this.app.post('/api/agents/stop', (req, res) => {
+      const id = typeof req.body?.id === 'string' ? req.body.id : '';
+      const ok = this.deps.agentRunner?.stop(id) ?? false;
+      res.json({ ok });
     });
 
     // --- In-Island & Mobile Agent Approvals ---
@@ -1423,6 +1551,25 @@ export class RemoteApiServer {
             d.action === 'down' || d.action === 'up' || d.action === 'double' ? d.action : 'click',
           );
           break;
+        case 'screen_start':
+          this.startScreenStream(ws, d.fps, d.maxWidth, d.quality);
+          break;
+        case 'screen_stop':
+          this.stopScreenStream(ws);
+          break;
+        case 'pointer_abs': {
+          const x = Number(d.x);
+          const y = Number(d.y);
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !this.deps.system.setCursorAbs) break;
+          await this.deps.system.setCursorAbs(Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y)));
+          const action = String(d.action ?? 'move');
+          if (action === 'click') await this.deps.system.clickMouse('left', 'click');
+          else if (action === 'double') await this.deps.system.clickMouse('left', 'double');
+          else if (action === 'right') await this.deps.system.clickMouse('right', 'click');
+          else if (action === 'down') await this.deps.system.clickMouse('left', 'down');
+          else if (action === 'up') await this.deps.system.clickMouse('left', 'up');
+          break;
+        }
         case 'mouse_scroll':
           await this.deps.system.scrollMouse(Number(d.deltaY ?? 0), Number(d.deltaX ?? 0));
           break;

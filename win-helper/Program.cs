@@ -144,6 +144,9 @@ public static class Program
                     "input.mouse.move" => input.MoveMouse(
                         GetInt(p, hasParams, "dx", 0),
                         GetInt(p, hasParams, "dy", 0)),
+                    "input.mouse.setpos" => input.SetCursorPosition(
+                        GetInt(p, hasParams, "x", 0),
+                        GetInt(p, hasParams, "y", 0)),
                     "input.mouse.click" => input.ClickMouse(
                         GetString(p, hasParams, "button", "left"),
                         GetString(p, hasParams, "action", "click")),

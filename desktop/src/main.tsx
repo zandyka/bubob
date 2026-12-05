@@ -5,6 +5,9 @@ import { DesktopOverlayApp } from './components/DesktopOverlayApp';
 import { StandbyLockScreenApp } from './components/StandbyLockScreenApp';
 import { ControlCenterApp } from './control/ControlCenterApp';
 import { DesignGallery } from './dev/DesignGallery';
+import { StandbyGallery } from './standby/StandbyGallery';
+import '@fontsource-variable/nunito';
+import '@fontsource-variable/fraunces/full.css';
 import './index.css';
 
 const hash = window.location.hash;
@@ -19,6 +22,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ControlCenterApp />
     ) : hash === '#gallery' ? (
       <DesignGallery />
+    ) : hash === '#standby-gallery' ? (
+      <StandbyGallery />
     ) : (
       <App />
     )}

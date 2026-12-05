@@ -9,21 +9,76 @@
     margin: 0;
     padding: 0;
     background: transparent !important;
-    font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    /* Nunito: rounded, warm, readable — friendly rather than "tech". Bundled locally. */
+    font-family: 'Nunito Variable', 'Segoe UI', sans-serif;
+    font-weight: 500;
     color: #f4f4f5;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
   }
 }
 
+/*
+ * Numbers use the same friendly face with tabular figures, so clocks and
+ * counters don't jitter — no monospace "terminal" look in the UI.
+ */
 .font-mono-num {
-  font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+  font-family: 'Nunito Variable', 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
-.font-display {
-  font-family: 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
-  letter-spacing: -0.015em;
+/* Real code (commands, paths, agent tool calls) is the only place for mono. */
+.font-code {
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 0.95em;
 }
+
+/* Fraunces with the SOFT axis maxed: a warm, slightly bouncy serif for clocks and titles. */
+.font-display {
+  font-family: 'Fraunces Variable', Georgia, serif;
+  font-variation-settings: 'SOFT' 100, 'WONK' 0;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* ════════════════════════ ACCENT PALETTES ════════════════════════
+ * Every `orange-*` utility reads Tailwind's --color-orange-* variables,
+ * so swapping them recolors the whole app (notch, Control Center, standby).
+ */
+:root {
+  --accent: var(--color-orange-500);
+  --eye: #f5f5f4;
+}
+[data-accent='coral'] {
+  --color-orange-200: #fecdd3; --color-orange-300: #fda4af; --color-orange-400: #fb7185;
+  --color-orange-500: #f43f5e; --color-orange-600: #e11d48;
+}
+[data-accent='sakura'] {
+  --color-orange-200: #fbcfe8; --color-orange-300: #f9a8d4; --color-orange-400: #f472b6;
+  --color-orange-500: #ec4899; --color-orange-600: #db2777;
+}
+[data-accent='honey'] {
+  --color-orange-200: #fde68a; --color-orange-300: #fcd34d; --color-orange-400: #fbbf24;
+  --color-orange-500: #f59e0b; --color-orange-600: #d97706;
+}
+[data-accent='matcha'] {
+  --color-orange-200: #d9f99d; --color-orange-300: #bef264; --color-orange-400: #a3e635;
+  --color-orange-500: #84cc16; --color-orange-600: #65a30d;
+}
+[data-accent='lagoon'] {
+  --color-orange-200: #99f6e4; --color-orange-300: #5eead4; --color-orange-400: #2dd4bf;
+  --color-orange-500: #14b8a6; --color-orange-600: #0d9488;
+}
+[data-accent='lilac'] {
+  --color-orange-200: #ddd6fe; --color-orange-300: #c4b5fd; --color-orange-400: #a78bfa;
+  --color-orange-500: #8b5cf6; --color-orange-600: #7c3aed;
+}
+[data-accent='mono'] {
+  --color-orange-200: #fafafa; --color-orange-300: #f4f4f5; --color-orange-400: #e4e4e7;
+  --color-orange-500: #d4d4d8; --color-orange-600: #a1a1aa;
+}
+[data-eye='cream'] { --eye: #fde7c8; }
+[data-eye='accent'] { --eye: var(--color-orange-300); }
 
 /* ════════════════════════ NOTCH — Bubob's home ════════════════════════
  * The shell morphs between real measured sizes (width + height), with a
@@ -65,8 +120,8 @@
 .notch-ring-accent {
   box-shadow:
     0 10px 30px -8px rgba(0, 0, 0, 0.7),
-    inset 0 0 0 1px rgba(249, 115, 22, 0.55),
-    0 0 18px -4px rgba(249, 115, 22, 0.35);
+    inset 0 0 0 1px color-mix(in srgb, var(--color-orange-500) 55%, transparent),
+    0 0 18px -4px color-mix(in srgb, var(--color-orange-500) 35%, transparent);
 }
 
 .notch-ring-danger {
@@ -222,7 +277,7 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   transition: transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
-.cc-switch[data-on='true'] { background: #f97316; }
+.cc-switch[data-on='true'] { background: var(--color-orange-500); }
 .cc-switch[data-on='true']::after { transform: translateX(14px); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -327,7 +382,7 @@
 }
 
 .glass-input:focus {
-  border-color: rgba(249, 115, 22, 0.65);
+  border-color: color-mix(in srgb, var(--color-orange-500) 65%, transparent);
   background: rgba(0, 0, 0, 0.5);
   outline: none;
 }

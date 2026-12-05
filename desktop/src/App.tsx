@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import {
   ArrowDownToLine,
   Bell,
+  Bot,
   Check,
   ClipboardList,
   House,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AgentRun,
   HubSnapshot,
   HudEvent,
   LiveAgentSession,
@@ -21,12 +23,14 @@ import type {
 import { AskScreenPanel } from './components/AskScreenPanel';
 import { BrandLogo } from './components/BrandLogo';
 import { moodForActivity, resolveActivity, type FaceMood } from './notch/activity';
+import { NotchAI } from './notch/NotchAI';
 import { NotchFace } from './notch/NotchFace';
 import { HudView, NotchClip, NotchHome, NotchShelf, useActivityEars } from './notch/NotchViews';
+import { NOTCH_SCALE, useAppearance } from './shared/appearance';
 import { FALLBACK_SNAPSHOT, subscribeSnapshot } from './shared/fallbackSnapshot';
 import { playApprovalPing, playCompletionChime } from './utils/sound';
 
-export type NotchTab = 'home' | 'shelf' | 'clip' | 'ask';
+export type NotchTab = 'home' | 'ai' | 'shelf' | 'clip' | 'ask';
 type Mode = 'hidden' | 'sleep' | 'idle' | 'activity' | 'hud' | 'banner' | 'expanded' | 'game';
 
 /** Static render for the design gallery (`--gallery`): no IPC, no timers. */
@@ -75,6 +79,8 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   const [pokeMood, setPokeMood] = useState<FaceMood | null>(null);
   const [chatMessages, setChatMessages] = useState<ScreenChatMessage[]>([]);
   const [contentH, setContentH] = useState(0);
+  const [liveRuns, setLiveRuns] = useState<AgentRun[] | null>(null);
+  const [anticLook, setAnticLook] = useState<{ x: number; y: number } | null>(null);
 
   // Screen recording (MediaRecorder lives here; Control Center toggles it through main)
   const [isRecording, setIsRecording] = useState(false);
@@ -161,6 +167,7 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
         if (cmd === 'start') void startRecording();
         else stopRecording();
       }),
+      api.onAgentRuns((runs) => setLiveRuns(runs)),
     );
     return () => unsubs.forEach((u) => u());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,6 +187,10 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   /* ── Derived state ── */
   const activity = resolveActivity(snapshot);
   const modules = snapshot.notchModules;
+  const appearance = snapshot.appearance;
+  useAppearance(preview ? undefined : appearance);
+  const runs = liveRuns ?? snapshot.agentRuns;
+  const runningAgent = runs.some((r) => r.status === 'running');
   const showGameStrip =
     !expanded && !hovered && snapshot.gameStripEnabled && snapshot.systemQuick.isFullscreen;
 
@@ -211,6 +222,41 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
       if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
     };
   }, [snapshot.autoRetract, mode, hovered, dragOver]);
+
+  // Personality: when nothing is happening, Bubob occasionally does a little something.
+  useEffect(() => {
+    if (preview || !appearance.personality || mode !== 'idle' || hovered) return;
+    let alive = true;
+    let timer = 0;
+    const antics: Array<() => void> = [
+      () => {
+        // look around: left, right, back
+        setAnticLook({ x: -1, y: 0.2 });
+        window.setTimeout(() => alive && setAnticLook({ x: 1, y: 0.2 }), 700);
+        window.setTimeout(() => alive && setAnticLook(null), 1500);
+      },
+      () => flashMood('sleepy', 1300), // tiny yawn
+      () => flashMood('wink', 900),
+      () => flashMood('happy', 1400),
+      () => {
+        setAnticLook({ x: 0, y: -1 }); // glance up at the bezel
+        window.setTimeout(() => alive && setAnticLook(null), 1100);
+      },
+    ];
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (!alive) return;
+        antics[Math.floor(Math.random() * antics.length)]();
+        schedule();
+      }, 16_000 + Math.random() * 30_000);
+    };
+    schedule();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      setAnticLook(null);
+    };
+  }, [preview, appearance.personality, mode, hovered, flashMood]);
 
   // Eyes glance toward the pointer, anywhere on screen
   useEffect(() => {
@@ -454,8 +500,9 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
       <NotchFace
         mood={mood}
         width={width}
-        lookX={look.x}
-        lookY={look.y}
+        lookX={(anticLook ?? look).x}
+        lookY={(anticLook ?? look).y}
+        eyeStyle={appearance.eyeStyle}
         speakingLevel={speaking}
         bobbing={isPlaying && mood === 'in_love'}
         onPoke={poke ? handlePoke : undefined}
@@ -483,9 +530,13 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
         : '';
 
   const glass = `notch-${snapshot.glassPreset}`;
+  const scale = NOTCH_SCALE[appearance.notchScale] ?? 1;
 
   return (
-    <div className="w-full h-full flex justify-center items-start pointer-events-none select-none">
+    <div
+      className="w-full h-full flex justify-center items-start pointer-events-none select-none"
+      style={scale !== 1 ? { zoom: scale } : undefined}
+    >
       <div
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -573,6 +624,7 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
                   setTab={setTab}
                   face={face(40, true)}
                   shelfCount={snapshot.files.length}
+                  aiRunning={runningAgent}
                   modules={modules}
                   onClose={collapse}
                 />
@@ -607,6 +659,7 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
                         )}
                       </>
                     )}
+                    {tab === 'ai' && <NotchAI snapshot={snapshot} runs={runs} />}
                     {tab === 'shelf' && <NotchShelf snapshot={snapshot} />}
                     {tab === 'clip' && <NotchClip snapshot={snapshot} />}
                     {tab === 'ask' && (
@@ -652,6 +705,7 @@ function ExpandedHeader({
   setTab,
   face,
   shelfCount,
+  aiRunning,
   modules,
   onClose,
 }: {
@@ -659,11 +713,19 @@ function ExpandedHeader({
   setTab: (t: NotchTab) => void;
   face: React.ReactNode;
   shelfCount: number;
+  aiRunning: boolean;
   modules: HubSnapshot['notchModules'];
   onClose: () => void;
 }) {
-  const tabs: Array<{ id: NotchTab; title: string; icon: React.ReactNode; badge?: number; enabled: boolean }> = [
+  const tabs: Array<{ id: NotchTab; title: string; icon: React.ReactNode; badge?: number; live?: boolean; enabled: boolean }> = [
     { id: 'home', title: 'Home', icon: <House className="w-[15px] h-[15px]" strokeWidth={1.6} />, enabled: true },
+    {
+      id: 'ai',
+      title: 'AI console',
+      icon: <Bot className="w-[15px] h-[15px]" strokeWidth={1.6} />,
+      live: aiRunning,
+      enabled: modules.aiConsole,
+    },
     {
       id: 'shelf',
       title: 'Shelf',
@@ -695,6 +757,9 @@ function ExpandedHeader({
               }`}
             >
               {t.icon}
+              {t.live && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 bubob-led-breathe" />
+              )}
               {t.badge ? (
                 <span className="absolute top-1 right-1 min-w-[13px] h-[13px] px-[3px] rounded-full bg-orange-500 text-[8.5px] leading-[13px] font-mono-num text-black text-center">
                   {t.badge}

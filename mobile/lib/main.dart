@@ -25,6 +25,7 @@ class NexoRemoteApp extends StatelessWidget {
         darkTheme: ThemeData(
           useMaterial3: true,
           brightness: Brightness.dark,
+          fontFamily: BubobFonts.ui,
           colorScheme: const ColorScheme.dark(
             primary: NexoColors.accent,
             secondary: NexoColors.textPrimary,

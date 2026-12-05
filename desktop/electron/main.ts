@@ -12,12 +12,14 @@ import {
   shell,
   Tray,
 } from 'electron';
+import { spawn as spawnChild } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 import QRCode from 'qrcode';
 import {
+  AgentCli,
   AppSettings,
   AudioDevicesState,
   AudioState,
@@ -43,6 +45,7 @@ import { RemoteApiServer, RemoteSystemAdapter } from './server/apiServer';
 import { AuthService, getLanAddresses } from './server/auth';
 import { AgentApprovalService } from './services/agentApprovalService';
 import { AgentMonitorService } from './services/agentMonitorService';
+import { AgentRunnerService, CLI_LABEL } from './services/agentRunnerService';
 import { AiTokenTracker } from './services/aiTokenTracker';
 import { AntigravityMemoryService } from './services/antigravityMemoryService';
 import { WindowsAutoStartService } from './services/autoStartService';
@@ -62,8 +65,9 @@ import { LocalStorageService } from './services/storage';
 import { WidgetDataService } from './services/widgetDataService';
 import { WinHelperBridge } from './services/winHelperBridge';
 
-const ISLAND_CANVAS_WIDTH = 520;
-const ISLAND_CANVAS_HEIGHT = 700;
+// Wide enough for the "roomy" notch scale (460px card × 1.12 + ears).
+const ISLAND_CANVAS_WIDTH = 600;
+const ISLAND_CANVAS_HEIGHT = 760;
 
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
@@ -80,6 +84,7 @@ let codingTracker: CodingTracker;
 let aiTracker: AiTokenTracker;
 let agentMonitor: AgentMonitorService;
 let agentApprovals: AgentApprovalService;
+let agentRunner: AgentRunnerService;
 let fileTransfer: FileTransferService;
 let fileExplorer: FileExplorerService;
 let screenshotSync: ScreenshotSyncService;
@@ -230,8 +235,104 @@ function buildSnapshot(): HubSnapshot {
     completionSound: settings.completionSound,
     notchModules: settings.notchModules,
     recording: latestRecording,
+    appearance: settings.appearance,
+    agentFeed: agentMonitor.getFeed(),
+    agentRuns: agentRunner?.list() ?? [],
+    agentWorkspaces: settings.agentWorkspaces,
+    defaultAgentCli: settings.defaultAgentCli,
     brand: settings.brand,
   };
+}
+
+/* ── Absolute cursor control for the phone's live remote screen ── */
+let setPosUnsupported = false;
+async function setCursorAbs(nx: number, ny: number): Promise<void> {
+  const d = screen.getPrimaryDisplay();
+  const tx = d.bounds.x + nx * (d.bounds.width - 1);
+  const ty = d.bounds.y + ny * (d.bounds.height - 1);
+  if (!setPosUnsupported) {
+    try {
+      const phys = screen.dipToScreenPoint({ x: Math.round(tx), y: Math.round(ty) });
+      const res = await winHelper.setCursorPos(phys.x, phys.y);
+      if (res?.ok) return;
+      setPosUnsupported = true;
+    } catch {
+      // win-helper built before input.mouse.setpos existed — use relative moves instead
+      setPosUnsupported = true;
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const cur = screen.getCursorScreenPoint();
+    const dx = (tx - cur.x) * d.scaleFactor;
+    const dy = (ty - cur.y) * d.scaleFactor;
+    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+    await winHelper.moveMouse(dx, dy);
+  }
+}
+
+function getCursorNormalized(): { x: number; y: number } | null {
+  const d = screen.getPrimaryDisplay();
+  const c = screen.getCursorScreenPoint();
+  const x = (c.x - d.bounds.x) / d.bounds.width;
+  const y = (c.y - d.bounds.y) / d.bounds.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+/* ── Phone → PC mirroring via scrcpy (ADB). Bubob only launches it; scrcpy does the heavy lifting. ── */
+function mirrorPhone(mode: 'wifi' | 'usb'): Promise<{ ok: boolean; message: string }> {
+  const exe = settings.scrcpyPath.trim() || 'scrcpy';
+  const ip = apiServer.getClientAddresses().find((a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a));
+  const args = ['--window-title', `${settings.brand.appName} · Phone`, '--stay-awake'];
+  if (mode === 'wifi') {
+    if (!ip) {
+      return Promise.resolve({ ok: false, message: 'Open Bubob on your phone first so the PC can see its Wi-Fi address.' });
+    }
+    args.push(`--tcpip=${ip}`);
+  }
+  return new Promise((resolve) => {
+    let stderr = '';
+    let settled = false;
+    const done = (r: { ok: boolean; message: string }) => {
+      if (!settled) {
+        settled = true;
+        resolve(r);
+      }
+    };
+    try {
+      const child = spawnChild(exe, args, {
+        shell: !fs.existsSync(exe),
+        windowsHide: true,
+      });
+      child.stderr?.on('data', (b: Buffer) => {
+        stderr += b.toString('utf8');
+      });
+      child.on('error', () => done({ ok: false, message: 'scrcpy was not found. Install it, or set its path in Control Center → Phone.' }));
+      child.on('exit', (code) => {
+        if (code && code !== 0) {
+          const tail = stderr.trim().split(/\r?\n/).slice(-2).join(' ');
+          const notFound = /not recognized|not found/i.test(stderr);
+          done({
+            ok: false,
+            message: notFound
+              ? 'scrcpy was not found. Install it, or set its path in Control Center → Phone.'
+              : tail || `scrcpy exited (${code}). Check that USB or Wireless debugging is on.`,
+          });
+        }
+      });
+      // Still running after a few seconds = the mirror window is up.
+      setTimeout(() => done({ ok: true, message: mode === 'wifi' ? `Mirroring ${ip} over Wi-Fi` : 'Mirroring over USB' }), 3500);
+    } catch (err) {
+      done({ ok: false, message: err instanceof Error ? err.message : String(err) });
+    }
+  });
+}
+
+function pushAgentRuns(runs: ReturnType<AgentRunnerService['list']>): void {
+  for (const win of [mainWindow, controlWindow]) {
+    if (win && !win.isDestroyed()) win.webContents.send('bubob:agents:runs', runs);
+  }
+  apiServer?.broadcast('agent_runs', runs);
 }
 
 function pushSnapshotToUi(): void {
@@ -717,6 +818,10 @@ function setupIpc(): void {
         ...settings.notchModules,
         ...(partial.notchModules ?? {}),
       },
+      appearance: {
+        ...settings.appearance,
+        ...(partial.appearance ?? {}),
+      },
     };
     if (typeof partial.autoStart === 'boolean' && partial.autoStart !== prevAutoStart) {
       const status = autoStartService.setEnabled(partial.autoStart);
@@ -894,6 +999,41 @@ function setupIpc(): void {
     const [ww] = mainWindow.getSize();
     return { dx: cursor.x - (wx + ww / 2), dy: cursor.y - (wy + 16) };
   });
+
+  // AI console: headless agent runs + workspaces
+  ipcMain.handle('bubob:agents:run', (_evt, input: { cli: AgentCli; prompt: string; cwd?: string }) => {
+    const cwd = AgentRunnerService.resolveCwd(input.cwd, settings.agentWorkspaces);
+    return agentRunner.run(input.cli, input.prompt, cwd);
+  });
+  ipcMain.handle('bubob:agents:stop', (_evt, id: string) => agentRunner.stop(id));
+  ipcMain.handle('bubob:workspaces:add', async (evt) => {
+    const parent = BrowserWindow.fromWebContents(evt.sender) ?? controlWindow ?? mainWindow;
+    const opts: Electron.OpenDialogOptions = { title: 'Choose a project folder for AI agents', properties: ['openDirectory'] };
+    const res = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+    if (res.canceled || !res.filePaths[0]) return settings.agentWorkspaces;
+    const next = [...new Set([...settings.agentWorkspaces, res.filePaths[0]])];
+    settings = { ...settings, agentWorkspaces: next };
+    storage.saveSettings(settings);
+    pushSnapshotToUi();
+    return next;
+  });
+  ipcMain.handle('bubob:workspaces:remove', (_evt, dir: string) => {
+    settings = { ...settings, agentWorkspaces: settings.agentWorkspaces.filter((w) => w !== dir) };
+    storage.saveSettings(settings);
+    pushSnapshotToUi();
+    return settings.agentWorkspaces;
+  });
+
+  // Monev Helper (Chrome extension) from the notch / Control Center
+  ipcMain.handle('bubob:monev:command', async (_evt, action: string, payload?: Record<string, unknown>) => {
+    const result = await monevBridge.sendCommand(action, payload ?? {});
+    pushSnapshotToUi();
+    return { result, state: monevBridge.getState() };
+  });
+
+  // Phone → PC mirror (scrcpy)
+  ipcMain.handle('bubob:phone:mirror', (_evt, mode: 'wifi' | 'usb') => mirrorPhone(mode === 'usb' ? 'usb' : 'wifi'));
+  ipcMain.handle('bubob:phone:addresses', () => apiServer.getClientAddresses());
 
   // Tray Control Center
   ipcMain.handle('bubob:control:open', (_evt, section?: ControlSection) => {
@@ -1296,6 +1436,19 @@ async function bootstrap(): Promise<void> {
   });
   agentMonitor.poll();
 
+  agentRunner = new AgentRunnerService(
+    (runs) => pushAgentRuns(runs),
+    (run) => {
+      const last = [...run.lines].reverse().find((l) => l.kind === 'result' || l.kind === 'text' || l.kind === 'error');
+      notificationCenter.pushNotification({
+        title: `${CLI_LABEL[run.cli]} ${run.status === 'done' ? 'finished' : run.status === 'stopped' ? 'stopped' : 'hit a problem'}`,
+        body: last?.text ?? run.prompt,
+        source: 'agent',
+      });
+      pushSnapshotToUi();
+    },
+  );
+
   agentApprovals = new AgentApprovalService((pending) => {
     pushSnapshotToUi();
     apiServer?.broadcast('approvals', pending);
@@ -1385,6 +1538,8 @@ async function bootstrap(): Promise<void> {
       const err = await shell.openPath(p);
       if (err) throw new Error(err);
     },
+    setCursorAbs: (nx, ny) => setCursorAbs(nx, ny),
+    getCursorNormalized: () => getCursorNormalized(),
   };
 
   let lastVoiceUiPush = 0;
@@ -1401,6 +1556,7 @@ async function bootstrap(): Promise<void> {
     meetings: meetingNotes,
     screenshots: screenshotSync,
     monevBridge,
+    agentRunner,
     pomodoro,
     shutdownTimer,
     system: systemAdapter,
@@ -1514,6 +1670,7 @@ async function bootstrap(): Promise<void> {
   }
 
   // Polling Loop 1: Active window, Screen Time, Live AI Agents, Reminders (every 2s)
+  let lastFeedKey = '';
   setInterval(async () => {
     try {
       notificationCenter.tick();
@@ -1523,6 +1680,12 @@ async function bootstrap(): Promise<void> {
       const agents = agentMonitor.poll();
       apiServer.broadcast('coding', coding);
       apiServer.broadcast('agents', agents);
+      const feed = agentMonitor.getFeed();
+      const feedKey = `${feed.sessionId}:${feed.lines.length}:${feed.lines[feed.lines.length - 1]?.text ?? ''}`;
+      if (feedKey !== lastFeedKey) {
+        lastFeedKey = feedKey;
+        apiServer.broadcast('agent_feed', feed);
+      }
     } catch {
       // win-helper busy/restarting
     }
@@ -1660,7 +1823,7 @@ async function bootstrap(): Promise<void> {
 }
 
 const CONTROL_SECTIONS: ControlSection[] = [
-  'overview', 'brief', 'widgets', 'clipboard', 'shelf', 'tools', 'phone', 'notch', 'settings',
+  'overview', 'agents', 'monev', 'brief', 'widgets', 'clipboard', 'shelf', 'tools', 'phone', 'notch', 'settings',
 ];
 
 /** `--control=notch` → open the Control Center on that section. */
@@ -1674,9 +1837,13 @@ function sectionFromArgv(argv: string[]): ControlSection | undefined {
  * Never starts the API server or win-helper, so it is safe on any dev machine.
  */
 async function renderDesignGallery(outFile: string): Promise<void> {
-  const pageH = 1000;
+  // `--gallery-page=standby-gallery` renders another preview route; `--gallery-size=1600x900` resizes.
+  const page = process.argv.find((a) => a.startsWith('--gallery-page='))?.slice('--gallery-page='.length) || 'gallery';
+  const size = process.argv.find((a) => a.startsWith('--gallery-size='))?.slice('--gallery-size='.length);
+  const [gw, gh] = (size ?? '1240x1000').split('x').map((n) => Number(n) || 0);
+  const pageH = gh || 1000;
   const win = new BrowserWindow({
-    width: 1240,
+    width: gw || 1240,
     height: pageH,
     show: false,
     backgroundColor: '#0a0a0b',
@@ -1689,7 +1856,7 @@ async function renderDesignGallery(outFile: string): Promise<void> {
   });
   await new Promise<void>((resolve) => {
     win.webContents.once('did-finish-load', () => resolve());
-    loadRendererUrl(win, 'gallery');
+    loadRendererUrl(win, page);
   });
   await new Promise((r) => setTimeout(r, 2500)); // let spring morphs settle
   // Offscreen windows are clamped to the display height, so capture page by page.
@@ -1724,6 +1891,7 @@ if (galleryArg) {
 
 app.on('before-quit', () => {
   if (galleryArg) return;
+  agentRunner?.stopAll();
   globalShortcut.unregisterAll();
   codingTracker?.flush();
   widgetData?.flush();

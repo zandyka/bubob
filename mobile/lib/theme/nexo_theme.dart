@@ -45,25 +45,53 @@ String bubobGreeting(DateTime now) {
   return 'Good night';
 }
 
+/// Font families bundled in `assets/fonts/` (see pubspec.yaml).
+class BubobFonts {
+  /// Rounded, friendly UI face (static 400/500/600/700/800 instances).
+  static const ui = 'Nunito';
+
+  /// Soft display serif for big numbers and titles (variable: SOFT, WONK, opsz, wght).
+  static const display = 'Fraunces';
+}
+
 class NexoText {
+  /// Figures that line up (clock, %, sizes) — Nunito with tabular numerals, no "terminal" look.
+  /// Name kept for call-site compatibility.
   static const mono = TextStyle(
-    fontFamily: 'monospace',
+    fontFamily: BubobFonts.ui,
     fontFeatures: [FontFeature.tabularFigures()],
     color: NexoColors.textPrimary,
   );
 
   static TextStyle metric(double size, {Color color = NexoColors.textPrimary}) => TextStyle(
-        fontFamily: 'monospace',
+        fontFamily: BubobFonts.ui,
         fontFeatures: const [FontFeature.tabularFigures()],
+        fontVariations: const [FontVariation('wght', 650)],
+        fontSize: size,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.4,
+        color: color,
+      );
+
+  /// Big soft serif numbers/titles (Fraunces, fully soft, medium weight).
+  static TextStyle display(double size, {Color color = NexoColors.textPrimary}) => TextStyle(
+        fontFamily: BubobFonts.display,
+        fontFeatures: const [FontFeature.tabularFigures()],
+        fontVariations: [
+          const FontVariation('SOFT', 100),
+          const FontVariation('wght', 500),
+          FontVariation('opsz', size.clamp(9.0, 144.0).toDouble()),
+        ],
         fontSize: size,
         fontWeight: FontWeight.w500,
-        letterSpacing: -0.4,
+        letterSpacing: -0.6,
+        height: 1.05,
         color: color,
       );
 
   static const sectionLabel = TextStyle(
     fontSize: 12,
-    fontWeight: FontWeight.w500,
+    fontWeight: FontWeight.w600,
     color: NexoColors.textSecondary,
   );
 }

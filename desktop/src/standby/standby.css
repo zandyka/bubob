@@ -1,0 +1,205 @@
+/*
+ * Bubob Standby — ambient full-screen display.
+ * Quiet obsidian surfaces, one warm accent, slow springy motion.
+ * Only transform / opacity / filter are animated so everything stays on the compositor.
+ * Lives in the `components` layer so Tailwind utilities on the same element still win.
+ */
+
+@layer components {
+  .sb-root {
+    background: #070709;
+    color: #f4f4f5;
+    --sb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Night: dim to ~45% and warm the whites toward candlelight. */
+  .sb-stage {
+    transition:
+      filter 2400ms ease,
+      transform 3200ms var(--sb-ease);
+  }
+  .sb-stage[data-night='true'] {
+    filter: brightness(0.47) sepia(0.32) saturate(1.15);
+  }
+
+  /* Smoked glass card: dense graphite, hairline rim, 1px top specular. */
+  .sb-card {
+    background: rgba(22, 22, 25, 0.62);
+    border-radius: 1.5rem;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.075),
+      0 1.5rem 3rem -1.75rem rgba(0, 0, 0, 0.9);
+  }
+
+  /* Page track */
+  .sb-page {
+    transition:
+      transform 820ms var(--sb-ease),
+      opacity 640ms ease;
+    will-change: transform;
+  }
+  .sb-page[data-dragging='true'] {
+    transition: none;
+  }
+  .sb-page[data-far='true'] {
+    transition: none;
+    visibility: hidden;
+  }
+
+  /* Chrome (status + buttons + dots) */
+  .sb-chrome {
+    transition:
+      opacity 700ms ease,
+      transform 700ms var(--sb-ease);
+  }
+  .sb-chrome[data-awake='false'] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sb-chrome-top[data-awake='false'] {
+    transform: translateY(-0.5rem);
+  }
+  .sb-chrome-bottom[data-awake='false'] {
+    transform: translateY(0.5rem);
+  }
+
+  /* Hanging notch pill on non-clock pages */
+  .sb-notch {
+    transition:
+      transform 760ms var(--sb-ease),
+      opacity 520ms ease;
+  }
+  .sb-notch[data-shown='false'] {
+    transform: translate(-50%, -110%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sb-notch[data-shown='true'] {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+
+  /* Lyrics */
+  .sb-lyrics-track {
+    transition: transform 900ms var(--sb-ease);
+  }
+  .sb-lyric {
+    transform-origin: left center;
+    transition:
+      transform 700ms var(--sb-ease),
+      opacity 700ms ease,
+      color 700ms ease;
+  }
+  .sb-fade-mask {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  }
+
+  /* Photos: crossfade + slow Ken Burns pan / zoom */
+  .sb-photo {
+    transition: opacity 1800ms ease;
+  }
+  .sb-kb-0 { animation: sb-kb-0 14s ease-out forwards; }
+  .sb-kb-1 { animation: sb-kb-1 14s ease-out forwards; }
+  .sb-kb-2 { animation: sb-kb-2 14s ease-out forwards; }
+  .sb-kb-3 { animation: sb-kb-3 14s ease-out forwards; }
+  @keyframes sb-kb-0 {
+    from { transform: scale(1.04) translate(0, 0); }
+    to { transform: scale(1.16) translate(-2.5%, -1.5%); }
+  }
+  @keyframes sb-kb-1 {
+    from { transform: scale(1.16) translate(2%, 1%); }
+    to { transform: scale(1.04) translate(0, 0); }
+  }
+  @keyframes sb-kb-2 {
+    from { transform: scale(1.06) translate(-2%, 1.5%); }
+    to { transform: scale(1.18) translate(1.5%, -1%); }
+  }
+  @keyframes sb-kb-3 {
+    from { transform: scale(1.14) translate(1.5%, -2%); }
+    to { transform: scale(1.05) translate(-1%, 1%); }
+  }
+
+  /* Analog clock: the second hand sweeps continuously, driven by CSS only. */
+  .sb-sweep {
+    transform-origin: 50% 50%;
+    transform-box: view-box;
+    animation: sb-sweep 60s linear infinite;
+  }
+  @keyframes sb-sweep {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .sb-hand {
+    transform-origin: 50% 50%;
+    transform-box: view-box;
+  }
+
+  /* Colon breathes softly instead of blinking hard */
+  .sb-colon {
+    animation: sb-colon 2s ease-in-out infinite;
+  }
+  @keyframes sb-colon {
+    0%, 100% { opacity: 0.9; }
+    50% { opacity: 0.35; }
+  }
+
+  /* Notification peek */
+  .sb-peek {
+    transition:
+      transform 640ms var(--sb-ease),
+      opacity 480ms ease;
+  }
+  .sb-peek[data-shown='false'] {
+    transform: translate(-50%, -1.25rem) scale(0.96);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sb-peek[data-shown='true'] {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
+
+  /* Live dot for working agents / playing state */
+  .sb-pulse {
+    animation: sb-pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes sb-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+
+  /* Gentle per-page entrance for content blocks */
+  .sb-rise {
+    transition:
+      transform 900ms var(--sb-ease),
+      opacity 700ms ease;
+  }
+  .sb-rise[data-active='false'] {
+    transform: translateY(1rem);
+    opacity: 0;
+  }
+
+  .sb-ring {
+    transition: stroke-dashoffset 900ms var(--sb-ease);
+  }
+
+  .sb-bar {
+    transition: transform 900ms var(--sb-ease);
+    transform-origin: left center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sb-page,
+    .sb-lyrics-track,
+    .sb-lyric,
+    .sb-notch,
+    .sb-peek,
+    .sb-rise,
+    .sb-stage { transition-duration: 1ms !important; }
+    .sb-kb-0, .sb-kb-1, .sb-kb-2, .sb-kb-3,
+    .sb-colon,
+    .sb-pulse { animation: none !important; }
+  }
+}

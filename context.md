@@ -22,7 +22,7 @@
 - **Companion Avatar & AI Monitoring (TwoCode-inspired):** Interactive animated **Bubob Avatar** (6 moods: *focused, happy, curious, wink, in_love, dizzy* on 5x poke, natural blink, idle float, headphone music bob, speaking mouth waveform, switchable with custom logo), live local AI Agent watcher (Antigravity, Claude Code, Codex, Hermes) with completion chime, In-Island & Mobile Approvals (with 1-click Claude Code hook), **Ask About Your Screen** Vision AI (`Alt+Shift+B`), and **Antigravity 5-hour rolling quota tracking** (remaining `%`, tokens, reset countdown, manual calibration).
 - **Notch Ecosystem (NotchPixel-inspired):** Synced Lyrics (LRCLIB), spinning vinyl, 3 visualizer styles, 5 progress styles, concave MacBook Notch vs Floating Island shapes, pointer-dwell hover delay, auto-retract / hidden-until-hover, Clipboard History + Snippets + OCR, File Shelf (drag-in, multi-select, OS drag-out, QR browser transfer), 18+ Widgets + Floating Desktop Overlay (`#overlay`), Global Mic Mute (`Ctrl+Alt+M`), Screenshot/Snip/Screen Recording/Color Picker, Reminders + Calendar ICS, Web Drawer, OBS indicator, Game Strip over fullscreen apps, loopback HTTP API (`POST /notify`, `POST /tile`).
 - **Mobile Deck & Workflows:**
-  - **4-way Deck (`Pad | Keys | Mic | Brief`):** Non-scrollable precision Trackpad; Full Wireless Keyboard (live LCP diff, batch mode, latching modifiers, soft QWERTY + symbols + F1–F12); Live Phone-to-PC Mic Talk (Hold-to-Talk & Hands-Free PCM16 WebSocket streaming to PC speakers/VB-Cable + Voice-to-Text `id-ID`/`en-US`); **Office Brief / Meeting Recorder** (Live Speech + Audio WAV upload → editable Transcript Notepad → Auto Summary & Action Plan enriched with **Antigravity local memory** `~/.gemini/antigravity/brain/*/*.md` → synced Markdown export in `~/Documents/Bubob Notes/`).
+  - **5-way Deck (`Pad | Keys | Mic | Brief | Screen`):** Screen = live PC screen with touch control (`remote_screen_page.dart`). Non-scrollable precision Trackpad; Full Wireless Keyboard (live LCP diff, batch mode, latching modifiers, soft QWERTY + symbols + F1–F12); Live Phone-to-PC Mic Talk (Hold-to-Talk & Hands-Free PCM16 WebSocket streaming to PC speakers/VB-Cable + Voice-to-Text `id-ID`/`en-US`); **Office Brief / Meeting Recorder** (Live Speech + Audio WAV upload → editable Transcript Notepad → Auto Summary & Action Plan enriched with **Antigravity local memory** `~/.gemini/antigravity/brain/*/*.md` → synced Markdown export in `~/Documents/Bubob Notes/`).
   - **2-Way Instant Screenshot Sync:** Android MediaStore screenshot auto-watcher & manual send → pops thumbnail toast on Desktop Notch + auto-copies to Windows Clipboard (`Ctrl+V` ready); Laptop `Win+Shift+S` / `PrtSc` / `Shot` → auto-syncs to Phone `Drop → SS` gallery with 1-tap Save to Gallery.
   - **Bubob Full-Screen Standby Display (`#standby`, `Ctrl+Alt+L` or toggle from Phone):** Full-screen optical smoked-glass ambient screen with giant animated Bubob Avatar, clock, media + lyrics, Antigravity quota, coding/PC stats, and latest brief.
   - **Remote Lock-Screen Unlock Launcher:** 1-tap `Unlock PC` on Phone wakes the PC monitor (`wake_screen`) and launches Chrome Remote Desktop or Moonlight (Windows Service mode).
@@ -95,7 +95,7 @@
 
 - **Aesthetic Direction:** *Tactile, quiet, optical* — neutral obsidian-graphite smoked glass (`#09090B` bg, `#121214` surface, `#1A1A1E` raised), `1px` top specular glass highlights, hairline borders (`rgba(255,255,255,0.08–0.13)`).
 - **Color Discipline:**
-  - **Single warm accent:** Warm Tungsten `#F97316` (`orange-500` / `orange-400`) used sparingly ONLY for live active states, progress, and selection.
+  - **Single warm accent (palette-switchable, see 3b):** default Warm Tungsten `#F97316` (`orange-500` / `orange-400`) used sparingly ONLY for live active states, progress, and selection.
   - **Primary buttons:** Off-white `#F4F4F5` (`zinc-100`) with dark text `#09090B` (`zinc-950`).
   - **Semantic colors:** Emerald `#22C55E` (connected/completed), Red `#EF4444` (danger/mute/recording).
   - **BANNED:** No `#38BDF8` ice-cyan slop, no navy-slate (`#0E1118` / `#161B26`), no purple gradients, no emojis in UI, no ALL-CAPS wide-tracked eyebrow labels, no `transition-all`.
@@ -109,6 +109,17 @@
 - **Advanced stuff never lives in the notch.** Settings, pairing, tools, widgets, briefs, clipboard history, AI stats → **tray Control Center** (`#control`, left-click tray icon, or the gear in the open notch). Right-click tray = quick menu.
 - **Modules ("Droplets")**: `AppSettings.notchModules` lets the owner switch off hover-to-open, live activities, eye tracking, upcoming events, shelf, clipboard strip, glances, and each HUD. Edit in Control Center → Notch.
 - **Mobile mirrors it:** `BubobFace` / `BubobNotchPill` (Flutter `CustomPainter`), black hero card on Pulse, floating pill dock.
+
+### 3b. Fonts, Palettes & Personalization (owner-requested, supersedes "single orange accent")
+- **Fonts:** Nunito (UI, bundled via `@fontsource-variable/nunito`) + Fraunces with `SOFT 100` (`.font-display`, clocks and titles). `.font-mono-num` is Nunito with tabular figures — no monospace "tech" look. Real code/tool calls only: `.font-code`. Mobile bundles the same families in `mobile/assets/fonts/`.
+- **Accent palettes:** `appearance.accent` (Tungsten default, Coral, Sakura, Honey, Matcha, Lagoon, Lilac, Mono). Implemented by remapping Tailwind's `--color-orange-*` variables under `[data-accent=…]`, so **always use `orange-*` utilities or `var(--color-orange-500)` for accent — never hardcode `#f97316`.** Eye color via `var(--eye)`.
+- **Bubob options:** eye shape (pill / round / pixel), eye color, notch size (CSS `zoom`), personality (idle antics), standby clock style, night dim, pixel shift. All in Control Center → Notch.
+
+### 3c. AI Console, Monev, Screen Remote
+- **AI console** (notch tab + Control Center → AI agents): live feed parsed from the latest Claude Code / Codex / Antigravity / Hermes transcript (`shared/agentLog.ts`), and headless runs via `AgentRunnerService` (`claude -p --output-format stream-json`, `codex exec -`, `gemini`). **Prompts go through stdin, never the command line.** Runs only inside `settings.agentWorkspaces`; phone prompts need `allowPhoneAgentPrompts` (off by default). REST `POST /api/agents/run|stop`, WS `agent_runs`, `agent_feed`.
+- **Monev:** notch strip + live activity after the reminder time + Control Center → Monev (all Monev Helper commands; IPC `bubob:monev:command`).
+- **PC → phone screen:** WS `screen_start {fps,maxWidth,quality}` / `screen_stop` → `screen_frame {jpeg,w,h,seq,cx,cy}`; `pointer_abs {x,y,action}` uses win-helper `input.mouse.setpos` (falls back to relative moves on older helpers).
+- **Phone → PC:** launches scrcpy (`--tcpip=<phone IP>` or USB) from Control Center → Phone; path configurable (`scrcpyPath`).
 
 ---
 

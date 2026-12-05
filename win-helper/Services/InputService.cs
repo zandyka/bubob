@@ -109,6 +109,16 @@ public sealed class InputService
         public ushort wParamH;
     }
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetCursorPos(int x, int y);
+
+    /// <summary>Absolute cursor placement in physical pixels (process is per-monitor DPI aware).</summary>
+    public object SetCursorPosition(int x, int y)
+    {
+        var ok = SetCursorPos(x, y);
+        return new { ok };
+    }
+
     public object MoveMouse(int dx, int dy)
     {
         var input = new INPUT

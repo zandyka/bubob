@@ -1,7 +1,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { AgentKind, AgentRunStatus, LiveAgentSession } from '../../shared/types';
+import { AgentFeed, AgentKind, AgentRunStatus, LiveAgentSession } from '../../shared/types';
+import { parseClaudeJsonl, parseGenericJsonl } from '../../shared/agentLog';
 
 export interface AgentMonitorPaths {
   antigravityBrainDir: string;
@@ -39,6 +40,9 @@ export class AgentMonitorService {
   private prevStatuses = new Map<string, AgentRunStatus>();
   private latestSessions: LiveAgentSession[] = [];
   private externalSessions = new Map<string, LiveAgentSession>();
+  /** Transcript file behind each detected session, for the notch AI console feed. */
+  private sessionFiles = new Map<string, { file: string; format: 'claude' | 'generic' }>();
+  private feedCache: { key: string; feed: AgentFeed } | null = null;
 
   constructor(
     customPaths?: Partial<AgentMonitorPaths>,
@@ -66,6 +70,26 @@ export class AgentMonitorService {
 
   getSessions(): LiveAgentSession[] {
     return [...this.latestSessions];
+  }
+
+  /** Readable tail (prompts, replies, tool calls) of the most recent session on disk. */
+  getFeed(maxLines = 40): AgentFeed {
+    const top = this.latestSessions.find((s) => this.sessionFiles.has(s.id));
+    if (!top) return { label: '', sessionId: null, lines: [] };
+    const src = this.sessionFiles.get(top.id)!;
+    const key = `${top.id}:${top.updatedAt}`;
+    if (this.feedCache?.key === key) return this.feedCache.feed;
+    let lines: AgentFeed['lines'] = [];
+    try {
+      const rows = readTailLines(src.file, 96 * 1024);
+      lines =
+        src.format === 'claude' ? parseClaudeJsonl(rows, maxLines, top.updatedAt) : parseGenericJsonl(rows, maxLines, top.updatedAt);
+    } catch {
+      lines = [];
+    }
+    const feed: AgentFeed = { label: `${top.label} · ${top.project}`, sessionId: top.id, lines };
+    this.feedCache = { key, feed };
+    return feed;
   }
 
   poll(nowMs = Date.now()): LiveAgentSession[] {
@@ -158,6 +182,7 @@ export class AgentMonitorService {
 
     const isWorking = ageMs < 18_000 || lastType === 'tool_call' || lastSource === 'user';
     const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
+    this.sessionFiles.set(`antigravity:${best.id}`, { file: best.file, format: 'generic' });
 
     return {
       id: `antigravity:${best.id}`,
@@ -240,6 +265,7 @@ export class AgentMonitorService {
     const isWorking = ageMs < 18_000 && (hasToolUse || lastRole === 'user');
     const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
     const prettyProject = best.project.split(/--|-/).filter(Boolean).slice(-1)[0] ?? 'workspace';
+    this.sessionFiles.set(`claude_code:${path.basename(best.file, '.jsonl')}`, { file: best.file, format: 'claude' });
 
     return {
       id: `claude_code:${path.basename(best.file, '.jsonl')}`,
@@ -299,6 +325,7 @@ export class AgentMonitorService {
     }
 
     const status: AgentRunStatus = ageMs < 18_000 ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
+    this.sessionFiles.set(`codex:${path.basename(found.file, '.jsonl')}`, { file: found.file, format: 'generic' });
     return {
       id: `codex:${path.basename(found.file, '.jsonl')}`,
       agent: 'codex' as AgentKind,
@@ -340,6 +367,7 @@ export class AgentMonitorService {
     }
 
     const status: AgentRunStatus = ageMs < 18_000 ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
+    this.sessionFiles.set(`hermes:${path.basename(best.file)}`, { file: best.file, format: 'generic' });
     return {
       id: `hermes:${path.basename(best.file)}`,
       agent: 'hermes',

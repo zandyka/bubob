@@ -18,6 +18,7 @@ export type LiveActivity =
   | { kind: 'event'; title: string; startsAt: number }
   | { kind: 'agent'; agent: LiveAgentSession }
   | { kind: 'pomodoro'; remainingSec: number; phase: HubSnapshot['pomodoro']['phase'] }
+  | { kind: 'monev' }
   | { kind: 'media' }
   | { kind: 'none' };
 
@@ -56,6 +57,14 @@ export function findUpcoming(
   return candidates[0] ?? null;
 }
 
+/** Monev Helper is connected, today's report isn't in, and the reminder time has passed. */
+export function isMonevDue(m: HubSnapshot['monev'] | undefined, now = Date.now()): boolean {
+  if (!m || !m.connected || m.submittedToday || !m.reminderEnabled) return false;
+  const [h, mm] = (m.todayReminderTime || '17:00').split(':').map(Number);
+  const d = new Date(now);
+  return d.getHours() * 60 + d.getMinutes() >= (h || 0) * 60 + (mm || 0);
+}
+
 export function resolveActivity(snap: HubSnapshot, now = Date.now()): LiveActivity {
   if (snap.pendingApprovals.length > 0) return { kind: 'approval' };
   if (snap.voiceIntercom.active) {
@@ -80,6 +89,7 @@ export function resolveActivity(snap: HubSnapshot, now = Date.now()): LiveActivi
   }
   const working = snap.agents.find((a) => a.status === 'working');
   if (working) return { kind: 'agent', agent: working };
+  if ((!modules || modules.monev) && isMonevDue(snap.monev, now)) return { kind: 'monev' };
   if (snap.pomodoro.running) {
     return { kind: 'pomodoro', remainingSec: snap.pomodoro.remainingSec, phase: snap.pomodoro.phase };
   }
@@ -105,6 +115,8 @@ export function moodForActivity(activity: LiveActivity, opts: { hovered: boolean
       return 'focused';
     case 'pomodoro':
       return activity.phase === 'focus' ? 'focused' : 'happy';
+    case 'monev':
+      return 'curious';
     case 'media':
       return 'in_love';
     default:

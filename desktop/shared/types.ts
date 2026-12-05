@@ -26,6 +26,8 @@ export interface NotchModules {
   eyesFollowCursor: boolean; // Bubob's notch eyes glance toward the pointer
   shelf: boolean; // drag-in file shelf inside the notch
   clipboard: boolean; // recent clipboard strip inside the notch
+  aiConsole: boolean; // agent log feed + prompt box inside the notch
+  monev: boolean; // Monev Helper status + one-tap fill inside the notch
   glances: boolean; // coding / quota / pomodoro chips on the notch home card
   hudVolume: boolean;
   hudBrightness: boolean;
@@ -40,6 +42,8 @@ export const DEFAULT_NOTCH_MODULES: NotchModules = {
   eyesFollowCursor: true,
   shelf: true,
   clipboard: true,
+  aiConsole: true,
+  monev: true,
   glances: true,
   hudVolume: true,
   hudBrightness: true,
@@ -47,6 +51,68 @@ export const DEFAULT_NOTCH_MODULES: NotchModules = {
   hudMic: true,
   upcomingEvents: true,
 };
+
+/* ───── Personalization ───── */
+export type AccentPalette = 'tungsten' | 'coral' | 'sakura' | 'honey' | 'matcha' | 'lagoon' | 'lilac' | 'mono';
+export type EyeStyle = 'pill' | 'round' | 'pixel';
+export type EyeColor = 'snow' | 'cream' | 'accent';
+export type NotchScale = 'compact' | 'regular' | 'roomy';
+export type StandbyClockStyle = 'serif' | 'stack' | 'analog';
+
+export interface Appearance {
+  accent: AccentPalette;
+  eyeStyle: EyeStyle;
+  eyeColor: EyeColor;
+  notchScale: NotchScale;
+  /** Bubob does little idle antics: glances around, yawns, winks. */
+  personality: boolean;
+  standbyClock: StandbyClockStyle;
+  /** Nudges standby content a few pixels every minute to avoid burn-in. */
+  standbyPixelShift: boolean;
+  /** Dims standby and warms colors late at night. */
+  standbyNightDim: boolean;
+}
+
+export const DEFAULT_APPEARANCE: Appearance = {
+  accent: 'tungsten',
+  eyeStyle: 'pill',
+  eyeColor: 'snow',
+  notchScale: 'regular',
+  personality: true,
+  standbyClock: 'serif',
+  standbyPixelShift: true,
+  standbyNightDim: true,
+};
+
+/* ───── AI agent log feed + headless runs from the notch ───── */
+export type AgentCli = 'claude_code' | 'codex' | 'gemini';
+export type AgentLogKind = 'prompt' | 'text' | 'tool' | 'result' | 'error' | 'status';
+
+export interface AgentLogLine {
+  id: string;
+  kind: AgentLogKind;
+  text: string;
+  at: number;
+}
+
+/** Tail of the most recent live agent session found on disk. */
+export interface AgentFeed {
+  label: string;
+  sessionId: string | null;
+  lines: AgentLogLine[];
+}
+
+export interface AgentRun {
+  id: string;
+  cli: AgentCli;
+  prompt: string;
+  cwd: string;
+  status: 'running' | 'done' | 'error' | 'stopped';
+  startedAt: number;
+  endedAt: number | null;
+  costUsd: number | null;
+  lines: AgentLogLine[];
+}
 
 export type HudKind = 'volume' | 'brightness' | 'battery' | 'mic';
 
@@ -65,6 +131,8 @@ export interface RecordingState {
 
 export type ControlSection =
   | 'overview'
+  | 'agents'
+  | 'monev'
   | 'brief'
   | 'widgets'
   | 'clipboard'
@@ -597,6 +665,14 @@ export interface AppSettings {
   useMascot: boolean;
   completionSound: boolean;
   notchModules: NotchModules;
+  appearance: Appearance;
+  /** Folders the notch / phone may run Claude Code, Codex or Gemini CLI in. */
+  agentWorkspaces: string[];
+  defaultAgentCli: AgentCli;
+  /** Let the paired phone start headless agent runs (off by default). */
+  allowPhoneAgentPrompts: boolean;
+  /** Optional full path to scrcpy.exe for phone mirroring; empty = look on PATH. */
+  scrcpyPath: string;
   islandOpacity: number;
   idleThresholdSec: number;
   weatherCity: string;
@@ -672,5 +748,10 @@ export interface HubSnapshot {
   completionSound: boolean;
   notchModules: NotchModules;
   recording: RecordingState;
+  appearance: Appearance;
+  agentFeed: AgentFeed;
+  agentRuns: AgentRun[];
+  agentWorkspaces: string[];
+  defaultAgentCli: AgentCli;
   brand: BrandConfig;
 }

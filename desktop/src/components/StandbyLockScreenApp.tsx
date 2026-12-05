@@ -1,309 +1,360 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Activity,
-  BatteryCharging,
-  Bot,
-  Code2,
-  Cpu,
-  Disc3,
-  FileText,
-  Gauge,
-  Lock,
-  MemoryStick,
-  Pause,
-  Play,
-  SkipBack,
-  SkipForward,
-  Unlock,
-} from 'lucide-react';
-import type { HubSnapshot } from '../../shared/types';
-import { formatDuration } from '../utils/format';
-import { NotchFace } from '../notch/NotchFace';
-import { BubobAvatar, CompanionMood } from './BubobAvatar';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { HubSnapshot, NotificationItem } from '../../shared/types';
+import { DEFAULT_APPEARANCE } from '../../shared/types';
+import type { FaceMood } from '../notch/activity';
+import { useAppearance } from '../shared/appearance';
+import { BubobAvatar, type CompanionMood } from './BubobAvatar';
+import { BubobPill } from '../standby/BubobPill';
+import { ActionButtons, NotificationPeek, PageDots, StatusCluster } from '../standby/Chrome';
+import { ClockPage } from '../standby/ClockPage';
+import { DayPage } from '../standby/DayPage';
+import { FocusPage } from '../standby/FocusPage';
+import { MusicPage } from '../standby/MusicPage';
+import { PhotosPage } from '../standby/PhotosPage';
+import { isNightHour, standbyMood, type StandbyPageId } from '../standby/helpers';
+import { useChromeAwake, useNow, usePixelShift, useRemScale } from '../standby/hooks';
+import '../standby/standby.css';
+
+export type { StandbyPageId } from '../standby/helpers';
+
+/** Knobs for static previews (`#standby-gallery`). Live standby never sets these. */
+export interface StandbyPreviewOptions {
+  page?: StandbyPageId;
+  /** Freeze the clock at this time. */
+  now?: Date;
+  /** Force night mode on / off regardless of the hour. */
+  night?: boolean;
+  /** Force the chrome awake (visible) or asleep. */
+  chromeAwake?: boolean;
+  /** Show this notification peek permanently. */
+  peek?: NotificationItem | null;
+  /** Render as a sized frame: no window listeners, timers or auto-rotate. */
+  frame?: boolean;
+}
+
+interface StandbyLockScreenAppProps {
+  /** Render from this snapshot and skip IPC entirely. */
+  preview?: HubSnapshot;
+  previewOptions?: StandbyPreviewOptions;
+}
+
+const AUTO_ROTATE_MS = 25_000;
+const INTERACTION_PAUSE_MS = 60_000;
 
 /**
- * Bubob Full-Screen Standby / Ambient Lock Display (`#standby`).
- * Optical smoked-glass full-screen dashboard featuring animated Bubob Avatar,
- * live Spotify + synced lyrics, Antigravity quota, coding & PC monitoring, and briefs.
- * Dismiss via Esc, Unlock button, or remotely from the Bubob Android app.
+ * Bubob Standby — full-screen ambient display (`#standby`, Ctrl+Alt+L or from the phone).
+ * Pages: Clock, Music, Today, Photos, Focus. Arrow keys, dots, wheel or swipe to move;
+ * gently auto-rotates when nobody is around. Esc / Dismiss closes, Lock Windows locks the OS.
  */
-export const StandbyLockScreenApp: React.FC = () => {
-  const [snap, setSnap] = useState<HubSnapshot | null>(null);
-  const [now, setNow] = useState(() => new Date());
-  const [pokeMood, setPokeMood] = useState<CompanionMood | null>(null);
+export const StandbyLockScreenApp: React.FC<StandbyLockScreenAppProps> = ({ preview, previewOptions }) => {
+  const [live, setLive] = useState<HubSnapshot | null>(null);
+  const snap = preview ?? live;
+  const opts = previewOptions ?? {};
+  const isFrame = Boolean(opts.frame);
+  const interactive = !isFrame;
 
   useEffect(() => {
-    void window.bubob?.getSnapshot().then(setSnap);
-    const unsub = window.bubob?.onSnapshot(setSnap);
-    const clock = window.setInterval(() => setNow(new Date()), 1000);
+    if (preview || !window.bubob) return;
+    void window.bubob.getSnapshot().then(setLive);
+    return window.bubob.onSnapshot(setLive);
+  }, [preview]);
+
+  useAppearance(snap?.appearance);
+  useRemScale(interactive);
+
+  const appearance = snap?.appearance ?? DEFAULT_APPEARANCE;
+  const now = useNow(opts.now);
+  const night = opts.night ?? (appearance.standbyNightDim && isNightHour(now));
+  const shift = usePixelShift(interactive && appearance.standbyPixelShift);
+  const [awakeLive] = useChromeAwake(interactive);
+  const awake = opts.chromeAwake ?? awakeLive;
+
+  const hasPhotos = (snap?.widgets.photos.length ?? 0) > 0;
+  const pages = useMemo<StandbyPageId[]>(
+    () => ['clock', 'music', 'day', ...(hasPhotos ? (['photos'] as const) : []), 'focus'],
+    [hasPhotos],
+  );
+  const [pageId, setPageId] = useState<StandbyPageId>(opts.page ?? 'clock');
+  const index = Math.max(0, pages.indexOf(pageId));
+  const lastInteraction = useRef(0);
+
+  const goTo = useCallback(
+    (i: number, fromUser = true) => {
+      const n = pages.length;
+      setPageId(pages[((i % n) + n) % n]);
+      if (fromUser) lastInteraction.current = Date.now();
+    },
+    [pages],
+  );
+  const go = useCallback((delta: number) => goTo(index + delta), [goTo, index]);
+
+  const dismiss = useCallback(() => {
+    if (!preview) void window.bubob?.setStandbyMode(false);
+  }, [preview]);
+  const lockOs = useCallback(() => {
+    if (!preview) void window.bubob?.lockWindowsOs();
+  }, [preview]);
+  const media = useCallback(
+    (action: 'play_pause' | 'next' | 'prev') => {
+      lastInteraction.current = Date.now();
+      if (!preview) void window.bubob?.mediaControl(action);
+    },
+    [preview],
+  );
+  const pomodoro = useCallback(() => {
+    lastInteraction.current = Date.now();
+    if (!preview) void window.bubob?.pomodoroAction('toggle');
+  }, [preview]);
+
+  // Keyboard: arrows move, Esc dismisses.
+  useEffect(() => {
+    if (!interactive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        void window.bubob?.setStandbyMode(false);
-      }
+      if (e.key === 'Escape') dismiss();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft') go(-1);
     };
     window.addEventListener('keydown', onKey);
-    return () => {
-      unsub?.();
-      window.clearInterval(clock);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('keydown', onKey);
+  }, [interactive, dismiss, go]);
+
+  // Gentle auto-rotate while nobody is around (never at night, skips an empty music page).
+  const musicActive = Boolean(snap?.media.active);
+  useEffect(() => {
+    if (!interactive || night || awake) return;
+    const id = window.setInterval(() => {
+      if (Date.now() - lastInteraction.current < INTERACTION_PAUSE_MS) return;
+      let next = (index + 1) % pages.length;
+      if (pages[next] === 'music' && !musicActive) next = (next + 1) % pages.length;
+      goTo(next, false);
+    }, AUTO_ROTATE_MS);
+    return () => window.clearInterval(id);
+  }, [interactive, night, awake, index, pages, musicActive, goTo]);
+
+  // Mouse wheel / trackpad
+  const wheel = useRef({ acc: 0, lockUntil: 0, last: 0 });
+  const onWheel = (e: React.WheelEvent) => {
+    if (!interactive) return;
+    const w = wheel.current;
+    const t = Date.now();
+    if (t < w.lockUntil) return;
+    if (t - w.last > 250) w.acc = 0;
+    w.last = t;
+    w.acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(w.acc) > 60) {
+      go(w.acc > 0 ? 1 : -1);
+      w.acc = 0;
+      w.lockUntil = t + 750;
+    }
+  };
+
+  // Swipe / drag (mouse or touch). Clicks still work: dragging starts after 10px.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; id: number; on: boolean } | null>(null);
+  const [dragPx, setDragPx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const swallowClick = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!interactive || e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (!d.on) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - d.y)) return;
+      d.on = true;
+      setDragging(true);
+      rootRef.current?.setPointerCapture(d.id);
+    }
+    setDragPx(dx);
+  };
+  const endDrag = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.on) return;
+    const dx = e.clientX - d.x;
+    const width = rootRef.current?.clientWidth ?? window.innerWidth;
+    if (dx < -width * 0.12) go(1);
+    else if (dx > width * 0.12) go(-1);
+    swallowClick.current = true;
+    window.setTimeout(() => (swallowClick.current = false), 0);
+    setDragging(false);
+    setDragPx(0);
+  };
+
+  // Bubob's mood
+  const [poke, setPoke] = useState<FaceMood | null>(null);
+  const pokeTimer = useRef(0);
+  const onPoke = useCallback(() => {
+    setPoke('wink');
+    window.clearTimeout(pokeTimer.current);
+    pokeTimer.current = window.setTimeout(() => setPoke(null), 1600);
   }, []);
+  useEffect(() => () => window.clearTimeout(pokeTimer.current), []);
 
-  if (!snap) return null;
+  if (!snap) return <div className="sb-root w-screen h-screen" />;
 
-  const isPlaying = snap.media.active && snap.media.status === 'playing';
-  const workingAgent = snap.agents.find((a) => a.status === 'working');
-  const q = snap.ai.antigravityQuota;
-  const remPct = q?.remainingPercent ?? 100;
-  const liveMood: CompanionMood =
-    pokeMood ?? (workingAgent || snap.coding.isCodingNow ? 'focused' : isPlaying ? 'in_love' : 'happy');
+  const current = pages[index];
+  const mood = standbyMood(snap, night, poke, current);
+  const bobbing = mood === 'in_love';
+  const speaking = snap.voiceIntercom.active ? Math.max(0.25, snap.voiceIntercom.level) : 0;
 
-  const latestBrief = snap.meetings[0];
+  const heroFace = snap.useMascot ? (
+    <BubobPill
+      variant="hero"
+      faceRem={9.5}
+      mood={mood}
+      bobbing={bobbing}
+      eyeStyle={appearance.eyeStyle}
+      speakingLevel={speaking}
+      track={interactive}
+      onPoke={onPoke}
+    />
+  ) : (
+    <BubobAvatar
+      mood={toCompanion(mood)}
+      size={96}
+      active={mood === 'focused' || bobbing}
+      playingMusic={bobbing}
+      useMascot={false}
+      customLogoUrl={snap.brand.customLogoUrl}
+      onPoke={onPoke}
+    />
+  );
+
+  const n = pages.length;
+  const page = (id: StandbyPageId, i: number) => {
+    const active = i === index;
+    switch (id) {
+      case 'clock':
+        return <ClockPage snap={snap} now={now} style={appearance.standbyClock} night={night} active={active} face={heroFace} />;
+      case 'music':
+        return <MusicPage snap={snap} now={now} active={active} onMedia={media} />;
+      case 'day':
+        return <DayPage snap={snap} now={now} night={night} active={active} />;
+      case 'photos':
+        return <PhotosPage photos={snap.widgets.photos} now={now} active={active} still={isFrame} />;
+      case 'focus':
+        return <FocusPage snap={snap} now={now} active={active} onPomodoro={pomodoro} />;
+    }
+  };
 
   return (
-    <div className="w-screen h-screen bg-[#070709] text-zinc-100 relative overflow-hidden select-none flex flex-col justify-between p-10">
-      {/* Real ambient blurred album-art refraction */}
-      {snap.media.active && snap.media.thumbnailDataUrl && (
-        <img
-          src={snap.media.thumbnailDataUrl}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.16] blur-3xl scale-125 saturate-125"
-        />
-      )}
-
-      {/* Subtle top-down optical gradient vignette */}
+    <div
+      ref={rootRef}
+      className={`sb-root relative overflow-hidden select-none touch-pan-y ${isFrame ? 'w-full h-full' : 'w-screen h-screen'} ${
+        awake ? '' : 'cursor-none'
+      }`}
+      onWheel={onWheel}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onClickCapture={(e) => {
+        if (swallowClick.current) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }}
+    >
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 25%, rgba(255,255,255,0.04) 0%, rgba(7,7,9,0.65) 55%, rgba(7,7,9,0.96) 100%)',
-        }}
-      />
+        className="sb-stage absolute inset-0"
+        data-night={night}
+        style={{ transform: `translate3d(${shift.x}px, ${shift.y}px, 0)` }}
+      >
+        {/* quiet ambient light from above */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-2"
+          style={{
+            background:
+              'radial-gradient(90% 70% at 50% 0%, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0) 60%), #070709',
+          }}
+        />
 
-      {/* Top Subtle Status & Exit Controls */}
-      <header className="relative z-10 flex items-center justify-between">
-        <div className="flex items-center gap-2.5 text-xs font-mono-num text-zinc-400">
-          <span className={`w-2 h-2 rounded-full ${snap.connectedPhones > 0 ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
-          <span>{snap.brand.appName}</span>
-          {snap.widgets.weather && (
-            <span className="text-zinc-500">
-              · {snap.widgets.weather.tempC}°C {snap.widgets.weather.city}
-            </span>
-          )}
+        {/* pages (oversized by 8px so pixel-shift never reveals an edge) */}
+        <div className="absolute -inset-2">
+          {pages.map((id, i) => {
+            let d = i - index;
+            if (d > n / 2) d -= n;
+            if (d < -n / 2) d += n;
+            const far = Math.abs(d) > 1;
+            return (
+              <section
+                key={id}
+                className="sb-page absolute inset-0"
+                data-far={far}
+                data-dragging={dragging}
+                aria-hidden={d !== 0}
+                aria-label={id}
+                inert={d !== 0}
+                style={{
+                  transform: `translate3d(calc(${d * 100}% + ${dragPx}px), 0, 0)`,
+                  opacity: d === 0 ? 1 : dragging ? 0.85 : 0.35,
+                }}
+              >
+                <div className="absolute inset-2">{page(id, i)}</div>
+              </section>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void window.bubob?.lockWindowsOs()}
-            title="Lock Windows OS (Win+L)"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] px-3 py-2 text-xs text-zinc-300 transition-colors"
-          >
-            <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
-            <span>OS Lock</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void window.bubob?.setStandbyMode(false)}
-            title="Dismiss Standby (Esc)"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 hover:bg-white px-3.5 py-2 text-xs font-medium text-zinc-950 transition-colors"
-          >
-            <Unlock className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Dismiss</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Center Hero: Giant Clock + Animated Bubob Avatar */}
-      <main className="relative z-10 flex flex-col items-center justify-center gap-6 my-auto">
-        <div className="flex flex-col items-center gap-4">
-          {snap.useMascot ? (
-            // Same face as the notch, scaled up: a black pill with Bubob's eyes
-            <div
-              onClick={() => {
-                setPokeMood('wink');
-                window.setTimeout(() => setPokeMood(null), 1600);
-              }}
-              className="w-[248px] h-[96px] rounded-[48px] bg-black ring-1 ring-inset ring-white/[0.07] flex items-center justify-center cursor-pointer shadow-[0_40px_90px_-30px_rgba(0,0,0,0.95)] active:scale-[0.97] transition-transform duration-200"
-            >
-              <NotchFace
-                mood={liveMood}
-                width={150}
-                bobbing={isPlaying && liveMood === 'in_love'}
-                speakingLevel={snap.voiceIntercom.active ? Math.max(0.25, snap.voiceIntercom.level) : 0}
-              />
-            </div>
-          ) : (
-            <BubobAvatar
-              mood={liveMood}
-              size={88}
-              active={Boolean(workingAgent) || isPlaying || snap.coding.isCodingNow}
-              playingMusic={isPlaying}
-              useMascot={false}
-              customLogoUrl={snap.brand.customLogoUrl}
+        {/* Bubob hangs from the top edge on every page except the clock */}
+        {snap.useMascot && (
+          <div className="sb-notch absolute left-1/2 top-[-0.75rem] z-30" data-shown={current !== 'clock'}>
+            <BubobPill
+              variant="notch"
+              faceRem={3.6}
+              mood={mood}
+              bobbing={bobbing}
+              eyeStyle={appearance.eyeStyle}
+              speakingLevel={speaking}
+              track={interactive && current !== 'clock'}
+              onPoke={onPoke}
             />
-          )}
-
-          <div className="text-center">
-            <div className="font-display text-[112px] leading-none font-light tracking-[-0.045em] text-zinc-50 [font-variant-numeric:tabular-nums]">
-              {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
-            </div>
-            <div className="mt-2 text-sm text-zinc-400">
-              {now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
-            </div>
           </div>
-        </div>
+        )}
 
-        {/* 3 Optical Smoked-Glass Standby Cards */}
-        <div className="w-full max-w-4xl grid grid-cols-3 gap-4 mt-4">
-          {/* Card 1: Media + Synced Lyrics */}
-          <div className="glass-shell glass-liquid-glass rounded-2xl p-4 flex flex-col justify-between min-h-[152px]">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-zinc-950 border border-white/15 overflow-hidden flex items-center justify-center shrink-0">
-                {snap.media.thumbnailDataUrl ? (
-                  <img
-                    src={snap.media.thumbnailDataUrl}
-                    alt={snap.media.title}
-                    className={`w-full h-full object-cover ${isPlaying ? 'vinyl-spin' : ''}`}
-                  />
-                ) : (
-                  <Disc3 className="w-5 h-5 text-zinc-500" strokeWidth={1.5} />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-zinc-100 truncate">
-                  {snap.media.active ? snap.media.title : 'Quiet deck'}
-                </div>
-                <div className="text-xs text-zinc-400 truncate">
-                  {snap.media.active ? snap.media.artist || snap.media.sourceApp : 'Spotify & media sync'}
-                </div>
-              </div>
-            </div>
+        <NotificationPeek notifications={snap.notifications} demo={opts.peek} />
 
-            {snap.media.active && snap.lyrics.activeLineText ? (
-              <div className="text-xs text-orange-300/90 truncate my-2">{snap.lyrics.activeLineText}</div>
-            ) : (
-              <div className="h-3" />
-            )}
-
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => void window.bubob?.mediaControl('prev')}
-                className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/12 text-zinc-300"
-              >
-                <SkipBack className="w-4 h-4" strokeWidth={1.5} />
-              </button>
-              <button
-                type="button"
-                onClick={() => void window.bubob?.mediaControl('play_pause')}
-                className="p-2.5 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950"
-              >
-                {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => void window.bubob?.mediaControl('next')}
-                className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/12 text-zinc-300"
-              >
-                <SkipForward className="w-4 h-4" strokeWidth={1.5} />
-              </button>
-            </div>
+        {/* chrome: status, actions, page dots — fades away when the mouse rests */}
+        <header
+          className="sb-chrome sb-chrome-top absolute top-0 inset-x-0 z-20 flex items-center justify-between px-[2.75rem] pt-[2rem] pointer-events-none"
+          data-awake={awake}
+        >
+          <div className="pointer-events-auto">
+            <StatusCluster snap={snap} />
           </div>
-
-          {/* Card 2: Antigravity Quota + Coding & Hardware Monitoring */}
-          <div className="glass-shell glass-liquid-glass rounded-2xl p-4 flex flex-col justify-between min-h-[152px]">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 text-zinc-300">
-                  <Gauge className="w-3.5 h-3.5 text-orange-400" strokeWidth={1.5} />
-                  Antigravity
-                </span>
-                <span className="font-mono-num text-zinc-100 font-medium">{remPct}%</span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                <div
-                  style={{ width: `${remPct}%` }}
-                  className={`h-full rounded-full ${remPct <= 20 ? 'bg-red-500' : 'bg-orange-500'}`}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between py-2 border-y border-white/[0.07]">
-              <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
-                <Code2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                Coding
-              </span>
-              <span className="font-mono-num text-sm font-medium text-zinc-100">
-                {formatDuration(snap.coding.todaySeconds)}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-xs font-mono-num text-zinc-300">
-              <span className="inline-flex items-center gap-1">
-                <Cpu className="w-3.5 h-3.5 text-zinc-500" strokeWidth={1.5} />
-                {Math.round(snap.telemetry.cpuPercent)}%
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <MemoryStick className="w-3.5 h-3.5 text-zinc-500" strokeWidth={1.5} />
-                {snap.telemetry.ramUsedGb.toFixed(1)}G
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <BatteryCharging className="w-3.5 h-3.5 text-zinc-500" strokeWidth={1.5} />
-                {snap.telemetry.batteryPercent}%
-              </span>
-            </div>
+          <div className="pointer-events-auto">
+            <ActionButtons onLock={lockOs} onDismiss={dismiss} />
           </div>
-
-          {/* Card 3: Live AI Agents & Latest Synced Brief */}
-          <div className="glass-shell glass-liquid-glass rounded-2xl p-4 flex flex-col justify-between min-h-[152px]">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <Bot className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  Agents
-                </span>
-                <span className="font-mono-num text-zinc-300">
-                  {workingAgent ? workingAgent.label : `${snap.agents.length} idle`}
-                </span>
-              </div>
-              {workingAgent && (
-                <div className="text-[11px] text-orange-300 truncate">{workingAgent.latestSummary}</div>
-              )}
-            </div>
-
-            <div className="pt-2 border-t border-white/[0.07] space-y-1">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  Latest brief
-                </span>
-                {latestBrief && (
-                  <span className="font-mono-num text-[11px] text-zinc-500">
-                    {latestBrief.actionPlan.filter((a) => a.done).length}/{latestBrief.actionPlan.length}
-                  </span>
-                )}
-              </div>
-              <div className="text-xs text-zinc-100 truncate">
-                {latestBrief ? latestBrief.title : 'No briefs recorded yet'}
-              </div>
-              {latestBrief?.actionPlan.find((a) => !a.done) && (
-                <div className="text-[11px] text-zinc-400 truncate">
-                  · {latestBrief.actionPlan.find((a) => !a.done)!.text}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </main>
-
-      {/* Bottom Quiet Hint */}
-      <footer className="relative z-10 flex items-center justify-center gap-2 text-[11px] font-mono-num text-zinc-500">
-        <Activity className="w-3 h-3" strokeWidth={1.5} />
-        <span>Press Esc or toggle Standby from Phone to return</span>
-      </footer>
+        </header>
+        <footer
+          className="sb-chrome sb-chrome-bottom absolute bottom-[1.75rem] left-1/2 -translate-x-1/2 z-20"
+          data-awake={awake}
+        >
+          <PageDots pages={pages} current={index} onSelect={(i) => goTo(i)} />
+        </footer>
+      </div>
     </div>
   );
 };
+
+function toCompanion(m: FaceMood): CompanionMood {
+  switch (m) {
+    case 'focused':
+    case 'wink':
+    case 'in_love':
+    case 'dizzy':
+    case 'curious':
+    case 'happy':
+      return m;
+    case 'alert':
+      return 'curious';
+    default:
+      return 'happy';
+  }
+}

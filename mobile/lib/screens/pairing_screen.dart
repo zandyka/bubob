@@ -218,7 +218,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   InputDecoration _inputDecoration(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: NexoColors.textMuted, letterSpacing: 0, fontFamily: 'sans-serif'),
+        hintStyle: const TextStyle(color: NexoColors.textMuted, letterSpacing: 0),
         filled: true,
         fillColor: NexoColors.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),

@@ -198,6 +198,19 @@ class _ShortcutsTabState extends State<ShortcutsTab> {
           },
         ),
 
+        const SizedBox(height: 16),
+        _MirrorPhoneCard(
+          onOpenSettings: () async {
+            HapticFeedback.lightImpact();
+            final opened = await ctrl.openPhoneSettings();
+            if (opened) return;
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Couldn\'t open Settings here. Open it from your home screen instead.')),
+            );
+          },
+        ),
+
         const SizedBox(height: 20),
         const Divider(color: NexoColors.borderSubtle, height: 1),
         const SizedBox(height: 14),
@@ -558,6 +571,92 @@ class _ShortcutsTabState extends State<ShortcutsTab> {
           _ReportBlock(title: 'Kendala', body: monev.lastReport!.kendala),
         ],
       ],
+    );
+  }
+}
+
+/// "Show this phone on your PC" — the PC mirrors/controls this phone via scrcpy over ADB.
+class _MirrorPhoneCard extends StatelessWidget {
+  final VoidCallback onOpenSettings;
+
+  const _MirrorPhoneCard({required this.onOpenSettings});
+
+  static const _steps = [
+    'Open Settings › About phone and tap Build number 7 times. That unlocks Developer options.',
+    'In Settings › Developer options, turn on Wireless debugging (phone and PC on the same Wi-Fi), or USB debugging if you\'re using a cable.',
+    'On your PC, open Bubob Control Center › Phone and press Mirror phone. If this phone asks to allow debugging, tap Allow.',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: bubobGlassBox(radius: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.phone_android_rounded, size: 18, color: NexoColors.textPrimary),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Show this phone on your PC',
+                  style: TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'See this phone in a window on your PC and use it with your mouse and keyboard. One-time setup:',
+            style: TextStyle(fontSize: 12.5, height: 1.45, color: NexoColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < _steps.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: NexoColors.surfaceRaised,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: NexoColors.border),
+                    ),
+                    child: Text(
+                      '${i + 1}',
+                      style: NexoText.mono.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _steps[i],
+                      style: const TextStyle(fontSize: 12.5, height: 1.45, color: NexoColors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 2),
+          OutlinedButton.icon(
+            onPressed: onOpenSettings,
+            icon: const Icon(Icons.settings_outlined, size: 17),
+            label: const Text('Open Settings', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: NexoColors.textPrimary,
+              side: const BorderSide(color: NexoColors.border),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              shape: const StadiumBorder(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -89,6 +89,20 @@ function buildMock(): HubSnapshot {
       { id: 'f4', name: 'release-build.zip', sizeBytes: 48_000_000, mimeType: 'application/zip', direction: 'pc_to_phone', localPath: 'C:/x/d.zip', createdAt: now },
       { id: 'f5', name: 'voice-memo.m4a', sizeBytes: 900_000, mimeType: 'audio/mp4', direction: 'phone_to_pc', localPath: 'C:/x/e.m4a', createdAt: now },
     ],
+    monev: { ...FALLBACK_SNAPSHOT.monev, connected: true, submittedToday: false, todayReminderTime: '17:00' },
+    agentWorkspaces: ['D:/suidgvius/bubob', 'D:/work/monev-helper'],
+    agentFeed: {
+      label: 'Claude Code · bubob',
+      sessionId: 'x',
+      lines: [
+        { id: 'f1', kind: 'prompt', text: 'Make the notch AI tab stream run output', at: now },
+        { id: 'f2', kind: 'text', text: "I'll add a runner service that spawns the CLI and parses stream-json.", at: now },
+        { id: 'f3', kind: 'tool', text: 'Read · desktop/electron/main.ts', at: now },
+        { id: 'f4', kind: 'tool', text: 'Edit · desktop/electron/services/agentRunnerService.ts', at: now },
+        { id: 'f5', kind: 'tool', text: 'Bash · npm --prefix desktop test', at: now },
+        { id: 'f6', kind: 'result', text: '30 tests passed · $0.084', at: now },
+      ],
+    },
     clipboard: {
       snippets: [],
       items: [
@@ -115,7 +129,27 @@ export function DesignGallery() {
   const mock = useMemo(buildMock, []);
   const quiet: HubSnapshot = { ...mock, media: { ...mock.media, active: false, status: 'stopped' } };
 
-  const frames: Array<{ title: string; h: number; preview: NotchPreview; desktop?: string }> = [
+  const frames: Array<{ title: string; h: number; preview: NotchPreview; accent?: string; eye?: string }> = [
+    { title: 'Open — AI console', h: 400, preview: { snapshot: quiet, expanded: true, tab: 'ai', hovered: true } },
+    { title: 'Open — Home with Monev', h: 360, preview: { snapshot: quiet, expanded: true, tab: 'home', hovered: true } },
+    {
+      title: 'Sakura palette, round eyes, music',
+      h: 90,
+      accent: 'sakura',
+      preview: { snapshot: { ...mock, appearance: { ...mock.appearance, eyeStyle: 'round' } } },
+    },
+    {
+      title: 'Lagoon palette, pixel eyes, accent eye color',
+      h: 90,
+      accent: 'lagoon',
+      eye: 'accent',
+      preview: { snapshot: { ...quiet, appearance: { ...quiet.appearance, eyeStyle: 'pixel' } } },
+    },
+    {
+      title: 'Live activity — Monev due',
+      h: 90,
+      preview: { snapshot: { ...quiet, monev: { ...quiet.monev, todayReminderTime: '00:00' } } },
+    },
     { title: 'Idle — Bubob is awake', h: 90, preview: { snapshot: quiet } },
     { title: 'Asleep (auto-retract)', h: 90, preview: { snapshot: quiet, sleeping: true } },
     { title: 'Live activity — music', h: 90, preview: { snapshot: mock } },
@@ -171,6 +205,8 @@ export function DesignGallery() {
           <div key={f.title}>
             <div className="mb-2 text-[12px] text-zinc-500">{f.title}</div>
             <div
+              data-accent={f.accent}
+              data-eye={f.eye}
               className="relative w-[560px] rounded-xl overflow-hidden ring-1 ring-white/[0.06]"
               style={{
                 height: f.h,

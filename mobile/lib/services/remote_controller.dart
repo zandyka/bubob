@@ -11,6 +11,44 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../models/hub_models.dart';
 import 'phone_mic_service.dart';
 
+/// One decoded JPEG frame of the PC's live screen stream.
+class ScreenFrame {
+  final Uint8List bytes;
+  final int width;
+  final int height;
+  final int seq;
+
+  /// Remote cursor position, normalized 0..1 on the PC's primary display (null when unknown).
+  final double? cursorX;
+  final double? cursorY;
+  final DateTime receivedAt;
+
+  const ScreenFrame({
+    required this.bytes,
+    required this.width,
+    required this.height,
+    required this.seq,
+    required this.receivedAt,
+    this.cursorX,
+    this.cursorY,
+  });
+}
+
+/// Live-screen quality presets (fps / max width / JPEG quality).
+class ScreenQuality {
+  final String label;
+  final int fps;
+  final int maxWidth;
+  final int quality;
+
+  const ScreenQuality(this.label, this.fps, this.maxWidth, this.quality);
+
+  static const low = ScreenQuality('Low', 6, 640, 45);
+  static const normal = ScreenQuality('Normal', 8, 960, 55);
+  static const sharp = ScreenQuality('Sharp', 12, 1280, 65);
+  static const all = [low, normal, sharp];
+}
+
 class RemoteController extends ChangeNotifier {
   static const _profileKey = 'nexo_pc_profile_v1';
 
@@ -44,6 +82,13 @@ class RemoteController extends ChangeNotifier {
   bool _autoScreenshotSync = false;
   bool _syncingScreenshot = false;
 
+  // Live PC screen stream. Frames go through their own notifier so 8+ fps
+  // never rebuilds the whole app via notifyListeners().
+  final ValueNotifier<ScreenFrame?> screenFrame = ValueNotifier<ScreenFrame?>(null);
+  Map<String, dynamic>? _screenRequest; // non-null while a page wants the stream
+  bool _screenActive = false;
+  int _screenFps = 0;
+
   WebSocketChannel? _channel;
   StreamSubscription? _wsSub;
   Timer? _reconnectTimer;
@@ -72,6 +117,9 @@ class RemoteController extends ChangeNotifier {
   bool get meetingProcessing => _meetingProcessing;
   bool get autoScreenshotSync => _autoScreenshotSync;
   bool get syncingScreenshot => _syncingScreenshot;
+  bool get screenStreamWanted => _screenRequest != null;
+  bool get screenStreamActive => _screenActive;
+  int get screenStreamFps => _screenFps;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -149,6 +197,7 @@ class RemoteController extends ChangeNotifier {
   }
 
   Future<void> unpair() async {
+    stopScreenStream();
     _disconnectWs();
     _profile = null;
     _connected = false;
@@ -180,6 +229,7 @@ class RemoteController extends ChangeNotifier {
         onError: (err) {
           _connected = false;
           _connecting = false;
+          _screenActive = false;
           _lastError = 'Connection error';
           if (_liveTalkActive) {
             _liveTalkActive = false;
@@ -192,6 +242,7 @@ class RemoteController extends ChangeNotifier {
         onDone: () {
           _connected = false;
           _connecting = false;
+          _screenActive = false;
           if (_liveTalkActive) {
             _liveTalkActive = false;
             _liveTalkLevel = 0.0;
@@ -201,6 +252,12 @@ class RemoteController extends ChangeNotifier {
           _scheduleReconnect();
         },
       );
+
+      // A live-screen page was open while we reconnected: resume its stream.
+      final pendingScreen = _screenRequest;
+      if (pendingScreen != null) {
+        _sendWs('screen_start', pendingScreen);
+      }
     } catch (e) {
       _connected = false;
       _connecting = false;
@@ -215,6 +272,16 @@ class RemoteController extends ChangeNotifier {
       final map = jsonDecode(raw.toString()) as Map<String, dynamic>;
       final type = map['type'] as String?;
       final data = map['data'];
+      if (type == 'screen_frame') {
+        // Hot path (up to 15 fps): only the frame notifier fires, never notifyListeners().
+        if (data is Map) _handleScreenFrame(data);
+        return;
+      }
+      if (type == 'agent_runs' && data is List) {
+        _snapshot = _snapshot.copyWith(agentRuns: parseAgentRuns(data));
+        notifyListeners();
+        return;
+      }
       if (type == 'files' && data is List) {
         _snapshot = _snapshot.copyWith(
           files: data.map((e) => TransferFileItem.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
@@ -299,6 +366,13 @@ class RemoteController extends ChangeNotifier {
           break;
         case 'standby':
           _snapshot = _snapshot.copyWith(standbyActive: (d['active'] as bool?) ?? false);
+          break;
+        case 'agent_feed':
+          _snapshot = _snapshot.copyWith(agentFeed: AgentFeed.fromJson(d));
+          break;
+        case 'screen_state':
+          _screenActive = (d['active'] as bool?) ?? false;
+          _screenFps = (d['fps'] as num?)?.toInt() ?? _screenFps;
           break;
         case 'voice':
           if (d['active'] == false && _liveTalkActive) {
@@ -440,8 +514,11 @@ class RemoteController extends ChangeNotifier {
     _sendWs('mouse_click', {'button': button, 'action': action});
   }
 
-  void scrollMouse(int deltaY) {
-    _sendWs('mouse_scroll', {'deltaY': deltaY});
+  void scrollMouse(int deltaY, {int deltaX = 0}) {
+    _sendWs('mouse_scroll', {
+      'deltaY': deltaY,
+      if (deltaX != 0) 'deltaX': deltaX,
+    });
   }
 
   void typeText(String text) {
@@ -452,6 +529,111 @@ class RemoteController extends ChangeNotifier {
   void sendKeyCombo(String combo) {
     _sendWs('key_combo', {'combo': combo});
   }
+
+  // --- Live PC Screen (view + touch control) ---
+
+  /// Ask the PC to stream its primary display. Safe to call again to change quality.
+  /// Never calls notifyListeners() (it is used from initState).
+  void startScreenStream({int fps = 8, int maxWidth = 960, int quality = 55}) {
+    final req = <String, dynamic>{
+      'fps': fps.clamp(1, 15),
+      'maxWidth': maxWidth,
+      'quality': quality.clamp(1, 100),
+    };
+    _screenRequest = req;
+    _sendWs('screen_start', req);
+  }
+
+  /// Stop the live stream. Keeps the last frame as a preview.
+  /// Never calls notifyListeners() (it is used from dispose).
+  void stopScreenStream() {
+    final wasWanted = _screenRequest != null;
+    _screenRequest = null;
+    _screenActive = false;
+    if (wasWanted) _sendWs('screen_stop', {});
+  }
+
+  /// Absolute pointer on the PC's primary display. [x]/[y] are normalized 0..1.
+  /// [action]: 'move' | 'click' | 'right' | 'double' | 'down' | 'up'.
+  void sendPointerAbs(double x, double y, String action) {
+    _sendWs('pointer_abs', {
+      'x': x.clamp(0.0, 1.0),
+      'y': y.clamp(0.0, 1.0),
+      'action': action,
+    });
+  }
+
+  void _handleScreenFrame(Map data) {
+    if (_screenRequest == null) return; // nobody is watching: drop late frames
+    final raw = data['jpeg'];
+    if (raw is! String || raw.isEmpty) return;
+    final comma = raw.indexOf(',');
+    final b64 = raw.startsWith('data:') && comma >= 0 ? raw.substring(comma + 1) : raw;
+    Uint8List? bytes;
+    try {
+      bytes = base64Decode(b64);
+    } catch (_) {
+      bytes = null;
+    }
+    if (bytes == null || bytes.isEmpty) return;
+    final prev = screenFrame.value;
+    _screenActive = true;
+    screenFrame.value = ScreenFrame(
+      bytes: bytes,
+      width: (data['w'] as num?)?.toInt() ?? prev?.width ?? 0,
+      height: (data['h'] as num?)?.toInt() ?? prev?.height ?? 0,
+      seq: (data['seq'] as num?)?.toInt() ?? ((prev?.seq ?? 0) + 1),
+      cursorX: (data['cx'] as num?)?.toDouble(),
+      cursorY: (data['cy'] as num?)?.toDouble(),
+      receivedAt: DateTime.now(),
+    );
+  }
+
+  // --- AI Agent Console (prompts from the phone to CLI agents on the PC) ---
+
+  /// Starts [prompt] with [cli] ('claude_code' | 'codex' | 'gemini') in [cwd] on the PC.
+  /// Throws with the PC's error text (e.g. 403 when the owner disabled phone prompts).
+  Future<AgentRun?> runAgentPrompt({
+    required String cli,
+    required String prompt,
+    String? cwd,
+  }) async {
+    final dir = (cwd == null || cwd.trim().isEmpty) ? null : cwd.trim();
+    final data = await _post('/api/agents/run', {
+      'cli': cli,
+      'prompt': prompt,
+      'cwd': ?dir,
+    });
+    if (data['run'] is! Map) return null;
+    final run = AgentRun.fromJson(Map<String, dynamic>.from(data['run'] as Map));
+    _upsertAgentRun(run);
+    return run;
+  }
+
+  Future<void> stopAgentRun(String id) async {
+    final data = await _post('/api/agents/stop', {'id': id});
+    if (data['run'] is Map) {
+      _upsertAgentRun(AgentRun.fromJson(Map<String, dynamic>.from(data['run'] as Map)));
+    }
+  }
+
+  void _upsertAgentRun(AgentRun run) {
+    final runs = [..._snapshot.agentRuns];
+    final idx = runs.indexWhere((r) => r.id == run.id);
+    if (idx >= 0) {
+      runs[idx] = run;
+    } else {
+      runs.insert(0, run);
+    }
+    _snapshot = _snapshot.copyWith(agentRuns: runs);
+    notifyListeners();
+  }
+
+  /// Opens the phone's Settings app (falls back to Android's guide on developer options).
+  Future<bool> openPhoneSettings() => _micService.openExternalApp(
+        packageName: 'com.android.settings',
+        fallbackUrl: 'https://developer.android.com/studio/debug/dev-options',
+      );
 
   Future<String> pullClipboardFromPc() async {
     final data = await _get('/api/clipboard');
@@ -1277,7 +1459,9 @@ class RemoteController extends ChangeNotifier {
     unawaited(_micService.stopMeetingRecording());
     unawaited(_micService.stopScreenshotWatcher());
     unawaited(_micService.stopSpeechToText());
+    stopScreenStream();
     _disconnectWs();
+    screenFrame.dispose();
     super.dispose();
   }
 }

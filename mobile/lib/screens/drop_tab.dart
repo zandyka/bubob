@@ -806,7 +806,6 @@ class _DropTabState extends State<DropTab> {
                       r.label,
                       style: TextStyle(
                         fontSize: 11,
-                        fontFamily: r.kind == 'drive' ? 'monospace' : null,
                         fontWeight: FontWeight.w600,
                         color: active ? NexoColors.bg : NexoColors.textSecondary,
                       ),

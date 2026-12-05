@@ -343,7 +343,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                   hintText: _liveSpeechMode
                       ? 'Transkrip langsung muncul di sini saat bicara (atau ketik/tempel catatan lalu proses)...'
                       : 'Catatan tambahan opsional saat merekam audio...',
-                  hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 11.5, fontFamily: 'sans-serif'),
+                  hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 11.5),
                   filled: true,
                   fillColor: NexoColors.bg,
                   contentPadding: const EdgeInsets.all(10),

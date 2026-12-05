@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bot,
+  ClipboardCheck,
   ClipboardList,
   FileText,
   Inbox,
@@ -10,7 +12,10 @@ import {
   SlidersHorizontal,
   Smartphone,
 } from 'lucide-react';
-import type { ControlSection, HubSnapshot } from '../../shared/types';
+import type { AgentRun, ControlSection, HubSnapshot } from '../../shared/types';
+import { useAppearance } from '../shared/appearance';
+import { AgentsSection } from './AgentsSection';
+import { MonevSection } from './MonevSection';
 import { ClipboardPanel } from '../components/ClipboardPanel';
 import { MeetingsPanel } from '../components/MeetingsPanel';
 import { PairingPanel } from '../components/PairingPanel';
@@ -31,6 +36,8 @@ const NAV: Array<{
   group: 'main' | 'setup';
 }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'main' },
+  { id: 'agents', label: 'AI agents', icon: Bot, group: 'main' },
+  { id: 'monev', label: 'Monev', icon: ClipboardCheck, group: 'main' },
   { id: 'brief', label: 'Briefs', icon: FileText, group: 'main' },
   { id: 'widgets', label: 'Widgets', icon: LayoutGrid, group: 'main' },
   { id: 'clipboard', label: 'Clipboard', icon: ClipboardList, group: 'main' },
@@ -43,6 +50,8 @@ const NAV: Array<{
 
 const TITLES: Record<ControlSection, string> = {
   overview: 'Overview',
+  agents: 'AI agents',
+  monev: 'Monev',
   brief: 'Briefs and notes',
   widgets: 'Widgets',
   clipboard: 'Clipboard',
@@ -71,7 +80,10 @@ export function ControlCenterApp() {
   const [section, setSection] = useState<ControlSection>(initialSection);
   const [look, setLook] = useState({ x: 0, y: 0 });
   const [mood, setMood] = useState<FaceMood>('happy');
+  const [liveRuns, setLiveRuns] = useState<AgentRun[] | null>(null);
   const faceRef = useRef<HTMLDivElement | null>(null);
+  useAppearance(snapshot.appearance);
+  const runs = liveRuns ?? snapshot.agentRuns;
 
   useEffect(() => {
     document.title = `${snapshot.brand.appName} Control Center`;
@@ -79,7 +91,10 @@ export function ControlCenterApp() {
 
   useEffect(() => {
     const unsubs = [subscribeSnapshot(setSnapshot)];
-    if (window.bubob) unsubs.push(window.bubob.onControlNavigate((s) => setSection(s)));
+    if (window.bubob) {
+      unsubs.push(window.bubob.onControlNavigate((s) => setSection(s)));
+      unsubs.push(window.bubob.onAgentRuns((r) => setLiveRuns(r)));
+    }
     return () => unsubs.forEach((u) => u());
   }, []);
 
@@ -98,6 +113,7 @@ export function ControlCenterApp() {
   }, []);
 
   const badges: Partial<Record<ControlSection, number>> = {
+    agents: runs.filter((r) => r.status === 'running').length,
     brief: snapshot.meetings.length,
     shelf: snapshot.files.length,
     tools: snapshot.notifications.filter((n) => !n.read).length,
@@ -148,7 +164,14 @@ export function ControlCenterApp() {
             className="no-drag w-[60px] h-[30px] rounded-b-[15px] rounded-t-[6px] bg-black ring-1 ring-inset ring-white/[0.07] flex items-center justify-center"
           >
             {snapshot.useMascot ? (
-              <NotchFace mood={liveMood} width={36} lookX={look.x} lookY={look.y} onPoke={poke} />
+              <NotchFace
+                mood={liveMood}
+                width={36}
+                lookX={look.x}
+                lookY={look.y}
+                eyeStyle={snapshot.appearance.eyeStyle}
+                onPoke={poke}
+              />
             ) : null}
           </div>
           <div className="min-w-0">
@@ -187,6 +210,8 @@ export function ControlCenterApp() {
 
             <div key={section} className="panel-enter">
               {section === 'overview' && <OverviewSection snapshot={snapshot} />}
+              {section === 'agents' && <AgentsSection snapshot={snapshot} runs={runs} />}
+              {section === 'monev' && <MonevSection monev={snapshot.monev} />}
               {section === 'brief' && <MeetingsPanel meetings={snapshot.meetings} memoryStats={snapshot.memoryStats} />}
               {section === 'widgets' && <WidgetsPanel snapshot={snapshot} />}
               {section === 'clipboard' && <ClipboardPanel clipboard={snapshot.clipboard} />}

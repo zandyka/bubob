@@ -5,8 +5,9 @@ import 'package:provider/provider.dart';
 import '../services/remote_controller.dart';
 import '../theme/nexo_theme.dart';
 import '../widgets/brief_recorder_view.dart';
+import 'remote_screen_page.dart';
 
-enum _DeckMode { trackpad, keyboard, mic, brief }
+enum _DeckMode { trackpad, keyboard, mic, brief, screen }
 
 /// Bubob Deck: unified Trackpad + Full Wireless Keyboard + Live Phone-to-PC Mic Talk.
 /// Trackpad mode remains 100% non-scrollable so dragging never scrolls a parent view.
@@ -268,6 +269,12 @@ class _InputScreenTabState extends State<InputScreenTab> {
                   liveDot: ctrl.meetingRecording,
                   onTap: () => setState(() => _mode = _DeckMode.brief),
                 ),
+                _ModeSegBtn(
+                  icon: Icons.cast_rounded,
+                  label: 'Screen',
+                  selected: _mode == _DeckMode.screen,
+                  onTap: () => setState(() => _mode = _DeckMode.screen),
+                ),
               ],
             ),
           ),
@@ -278,6 +285,7 @@ class _InputScreenTabState extends State<InputScreenTab> {
           if (_mode == _DeckMode.keyboard) Expanded(child: _buildKeyboardView(context, ctrl)),
           if (_mode == _DeckMode.mic) Expanded(child: _buildMicTalkView(context, ctrl)),
           if (_mode == _DeckMode.brief) const Expanded(child: BriefRecorderView()),
+          if (_mode == _DeckMode.screen) Expanded(child: _buildScreenView(context, ctrl)),
         ],
       ),
     );
@@ -302,7 +310,7 @@ class _InputScreenTabState extends State<InputScreenTab> {
             Expanded(
               child: _RailChip(
                 icon: Icons.screenshot_monitor_rounded,
-                label: 'Screen',
+                label: 'Peek',
                 onTap: () => _openScreenshotModal(context),
               ),
             ),
@@ -363,8 +371,7 @@ class _InputScreenTabState extends State<InputScreenTab> {
                             child: Text(
                               'tap click · 2× double · hold right',
                               style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 10,
+                                fontSize: 10.5,
                                 color: NexoColors.textMuted,
                               ),
                             ),
@@ -1060,6 +1067,85 @@ class _InputScreenTabState extends State<InputScreenTab> {
     );
   }
 
+  // =========================================================================
+  // VIEW 5: LIVE PC SCREEN (preview card -> full-screen RemoteScreenPage)
+  // =========================================================================
+  Widget _buildScreenView(BuildContext context, RemoteController ctrl) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: bubobGlassBox(radius: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: ColoredBox(
+                    color: NexoColors.notch,
+                    child: ValueListenableBuilder<ScreenFrame?>(
+                      valueListenable: ctrl.screenFrame,
+                      builder: (context, frame, _) => frame == null
+                          ? const Center(
+                              child: Icon(Icons.desktop_windows_outlined, size: 36, color: NexoColors.textMuted),
+                            )
+                          : Image.memory(frame.bytes, gaplessPlayback: true, fit: BoxFit.contain),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'See your PC screen live',
+                style: TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                ctrl.isConnected
+                    ? 'Watch your desktop right here and use it with your fingers. Turn the phone sideways for a bigger view.'
+                    : 'Your PC is offline right now. The live screen opens as soon as Bubob reconnects.',
+                style: const TextStyle(color: NexoColors.textSecondary, fontSize: 12.5, height: 1.45),
+              ),
+              const SizedBox(height: 12),
+              const Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _GestureHint(gesture: 'Tap', meaning: 'click'),
+                  _GestureHint(gesture: 'Hold', meaning: 'right-click'),
+                  _GestureHint(gesture: 'Drag', meaning: 'move & select'),
+                  _GestureHint(gesture: 'Two fingers', meaning: 'scroll'),
+                  _GestureHint(gesture: 'Pinch', meaning: 'zoom'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 50,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    RemoteScreenPage.open(context);
+                  },
+                  icon: const Icon(Icons.cast_rounded, size: 20),
+                  label: const Text('Open live screen', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: NexoColors.textPrimary,
+                    foregroundColor: NexoColors.bg,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
   Future<void> _runVoiceAction(BuildContext context, RemoteController ctrl, String mode) async {
     HapticFeedback.lightImpact();
     try {
@@ -1120,22 +1206,58 @@ class _ModeSegBtn extends StatelessWidget {
                         ? NexoColors.accent
                         : NexoColors.textSecondary,
               ),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: liveDot
-                      ? NexoColors.danger
-                      : selected
-                          ? NexoColors.textPrimary
-                          : NexoColors.textSecondary,
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: liveDot
+                        ? NexoColors.danger
+                        : selected
+                            ? NexoColors.textPrimary
+                            : NexoColors.textSecondary,
+                  ),
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _GestureHint extends StatelessWidget {
+  final String gesture;
+  final String meaning;
+
+  const _GestureHint({required this.gesture, required this.meaning});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: NexoColors.surfaceRaised,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: NexoColors.border),
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$gesture ',
+              style: const TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w700),
+            ),
+            TextSpan(text: meaning, style: const TextStyle(color: NexoColors.textSecondary)),
+          ],
+        ),
+        style: const TextStyle(fontSize: 11.5),
       ),
     );
   }
@@ -1229,9 +1351,8 @@ class _SoftLetterKey extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
               color: accent ? NexoColors.bg : NexoColors.textPrimary,
             ),
           ),
@@ -1358,12 +1479,13 @@ class _RailChip extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontFamily: accentValue ? 'monospace' : null,
-                  fontWeight: FontWeight.w500,
-                  color: NexoColors.textPrimary,
-                ),
+                style: accentValue
+                    ? NexoText.mono.copyWith(fontSize: 12, fontWeight: FontWeight.w600)
+                    : const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: NexoColors.textPrimary,
+                      ),
               ),
             ],
           ),

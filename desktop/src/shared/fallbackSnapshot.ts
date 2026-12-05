@@ -1,4 +1,4 @@
-import { DEFAULT_NOTCH_MODULES, type HubSnapshot } from '../../shared/types';
+import { DEFAULT_APPEARANCE, DEFAULT_NOTCH_MODULES, type HubSnapshot } from '../../shared/types';
 
 /** Rendered before the first IPC snapshot arrives (and in plain-browser dev previews). */
 export const FALLBACK_SNAPSHOT: HubSnapshot = {
@@ -178,6 +178,11 @@ export const FALLBACK_SNAPSHOT: HubSnapshot = {
   completionSound: true,
   notchModules: { ...DEFAULT_NOTCH_MODULES },
   recording: { active: false, startedAt: null },
+  appearance: { ...DEFAULT_APPEARANCE },
+  agentFeed: { label: '', sessionId: null, lines: [] },
+  agentRuns: [],
+  agentWorkspaces: [],
+  defaultAgentCli: 'claude_code',
   brand: {
     appName: 'Bubob',
     tagline: 'Glass Notch · AI Monitor · Phone Deck',

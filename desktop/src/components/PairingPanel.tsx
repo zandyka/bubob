@@ -1,11 +1,84 @@
 import React, { useEffect, useState } from 'react';
-import { Mic, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
-import type { PairedDevice, PairingInfo, VoiceIntercomState } from '../../shared/types';
-import { Group, Row, ghostBtn } from '../control/ui';
+import { Mic, MonitorSmartphone, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
+import type { AppSettings, PairedDevice, PairingInfo, VoiceIntercomState } from '../../shared/types';
+import { Group, Row, ghostBtn, inputCls, primaryBtn } from '../control/ui';
 
 interface PairingPanelProps {
   connectedPhones: number;
   voiceIntercom: VoiceIntercomState;
+}
+
+/** Both directions of screen sharing between this PC and the paired phone. */
+function PhoneMirror() {
+  const [busy, setBusy] = useState<'wifi' | 'usb' | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+
+  useEffect(() => {
+    void window.bubob?.getSettings().then(setSettings);
+  }, []);
+
+  const mirror = async (mode: 'wifi' | 'usb') => {
+    setBusy(mode);
+    setResult(null);
+    try {
+      const res = await window.bubob?.mirrorPhone(mode);
+      if (res) setResult(res);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <Group title="See your PC on the phone">
+        <Row
+          title="Live screen with touch control"
+          desc="On the phone open Deck → Screen. Tap to click, drag to move, two fingers to scroll."
+        >
+          <MonitorSmartphone className="w-5 h-5 text-zinc-500" strokeWidth={1.5} />
+        </Row>
+      </Group>
+
+      <Group title="See your phone on the PC">
+        <Row
+          title="Mirror and control your phone"
+          desc="Uses scrcpy. Turn on Wireless debugging (or plug in USB with USB debugging) on the phone first."
+          stack
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={primaryBtn} disabled={busy !== null} onClick={() => void mirror('wifi')}>
+              {busy === 'wifi' ? 'Connecting…' : 'Mirror over Wi-Fi'}
+            </button>
+            <button type="button" className={ghostBtn} disabled={busy !== null} onClick={() => void mirror('usb')}>
+              {busy === 'usb' ? 'Connecting…' : 'Mirror over USB'}
+            </button>
+            <button
+              type="button"
+              className="h-9 px-3 text-[13px] text-zinc-500 hover:text-zinc-200"
+              onClick={() => void window.bubob?.openWebDrawerWindow('https://github.com/Genymobile/scrcpy#get-the-app', 'Get scrcpy')}
+            >
+              Get scrcpy
+            </button>
+          </div>
+          {result && (
+            <div className={`text-[12.5px] ${result.ok ? 'text-emerald-300' : 'text-red-300'}`}>{result.message}</div>
+          )}
+        </Row>
+        {settings && (
+          <Row title="scrcpy location" desc="Leave empty if scrcpy is on your PATH." stack>
+            <input
+              value={settings.scrcpyPath}
+              onChange={(e) => setSettings({ ...settings, scrcpyPath: e.target.value })}
+              onBlur={() => void window.bubob?.updateSettings({ scrcpyPath: settings.scrcpyPath.trim() })}
+              placeholder="C:\Tools\scrcpy\scrcpy.exe"
+              className={inputCls}
+            />
+          </Row>
+        )}
+      </Group>
+    </>
+  );
 }
 
 export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voiceIntercom }) => {
@@ -116,6 +189,8 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voi
             ))
           )}
         </Group>
+
+        <PhoneMirror />
 
         <Group title="Phone microphone">
           <Row

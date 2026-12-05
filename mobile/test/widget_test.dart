@@ -133,5 +133,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Rekam Brief / Meeting'), findsOneWidget);
     expect(find.text('Mulai Rekam Brief'), findsOneWidget);
+
+    // Switch to the live Screen mode
+    await tester.tap(find.text('Screen'));
+    await tester.pumpAndSettle();
+    expect(find.text('See your PC screen live'), findsOneWidget);
+    expect(find.text('Open live screen'), findsOneWidget);
+  });
+
+  test('HubSnapshot parses the AI agent console payload null-safely', () {
+    final snap = HubSnapshot.fromJson({
+      'agentFeed': {
+        'label': 'Claude Code · bubob',
+        'sessionId': null,
+        'lines': [
+          {'id': 'l1', 'kind': 'prompt', 'text': 'Fix the build', 'at': 1700000000000},
+          {'id': 'l2', 'kind': 'tool', 'text': 'Bash: npm test', 'at': '2026-12-05T10:00:00Z'},
+        ],
+      },
+      'agentRuns': [
+        {
+          'id': 'r1',
+          'cli': 'codex',
+          'prompt': 'Add tests',
+          'cwd': 'D:/code/app',
+          'status': 'running',
+          'startedAt': 1700000000000,
+          'endedAt': null,
+          'costUsd': 0.12,
+          'lines': [],
+        },
+      ],
+      'agentWorkspaces': ['D:/code/app', 'C:/work/site'],
+      'defaultAgentCli': 'codex',
+    });
+
+    expect(snap.agentFeed.label, 'Claude Code · bubob');
+    expect(snap.agentFeed.sessionId, isNull);
+    expect(snap.agentFeed.lines.length, 2);
+    expect(snap.agentFeed.lines[1].kind, 'tool');
+    expect(snap.agentFeed.lines[1].at, greaterThan(0));
+    expect(snap.agentRuns.single.isRunning, true);
+    expect(snap.agentRuns.single.costUsd, 0.12);
+    expect(snap.agentRuns.single.endedAt, isNull);
+    expect(snap.agentWorkspaces, ['D:/code/app', 'C:/work/site']);
+    expect(snap.defaultAgentCli, 'codex');
+    expect(agentCliLabel('claude_code'), 'Claude Code');
+
+    const empty = HubSnapshot();
+    expect(empty.agentFeed.lines, isEmpty);
+    expect(empty.agentRuns, isEmpty);
+    expect(HubSnapshot.fromJson(const {}).defaultAgentCli, 'claude_code');
   });
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { EyeStyle } from '../../shared/types';
 import type { FaceMood } from './activity';
 
 interface NotchFaceProps {
@@ -11,6 +12,7 @@ interface NotchFaceProps {
   /** 0..1 mouth opening while the phone mic is talking through the PC. */
   speakingLevel?: number;
   bobbing?: boolean;
+  eyeStyle?: EyeStyle;
   onPoke?: (e: React.MouseEvent) => void;
   className?: string;
 }
@@ -18,11 +20,13 @@ interface NotchFaceProps {
 const EYE_L = 12;
 const EYE_R = 32;
 const EYE_Y = 10;
-const WHITE = '#f5f5f4';
-const TUNGSTEN = '#f97316';
+// CSS variables so the palette + eye-color settings recolor Bubob live.
+const EYE = { fill: 'var(--eye)' } as const;
+const ACCENT_FILL = { fill: 'var(--color-orange-500)' } as const;
+const SLEEPY = '#a1a1aa';
 
 /**
- * Bubob lives inside the notch: two soft pill eyes on pure black.
+ * Bubob lives inside the notch: two soft eyes on pure black.
  * Blinks on an organic random rhythm, glances toward the pointer, and morphs
  * its eye shape per mood with a small spring pop.
  */
@@ -33,6 +37,7 @@ export const NotchFace: React.FC<NotchFaceProps> = ({
   lookY = 0,
   speakingLevel = 0,
   bobbing = false,
+  eyeStyle = 'pill',
   onPoke,
   className = '',
 }) => {
@@ -73,6 +78,7 @@ export const NotchFace: React.FC<NotchFaceProps> = ({
   const gx = Math.max(-1, Math.min(1, lookX)) * 3;
   const gy = Math.max(-1, Math.min(1, lookY)) * 1.6 - (speaking ? 2 : 0);
   const height = (width * 20) / 44;
+  const mouthH = Math.min(5, 1.4 + speakingLevel * 5);
 
   return (
     <svg
@@ -87,41 +93,42 @@ export const NotchFace: React.FC<NotchFaceProps> = ({
       aria-hidden="true"
     >
       <g className="face-gaze" style={{ transform: `translate(${gx}px, ${gy}px)` }}>
-        <g key={mood} className="face-pop">
-          <g className={`face-lids ${blink && canBlink ? 'is-blinking' : ''}`}>{renderEyes(mood)}</g>
+        <g key={`${mood}-${eyeStyle}`} className="face-pop">
+          <g className={`face-lids ${blink && canBlink ? 'is-blinking' : ''}`}>{renderEyes(mood, eyeStyle)}</g>
         </g>
       </g>
       {speaking && (
-        <rect
-          x={22 - 3.5}
-          y={16.5 - Math.min(5, 1.4 + speakingLevel * 5) / 2}
-          width={7}
-          height={Math.min(5, 1.4 + speakingLevel * 5)}
-          rx={1.6}
-          fill={WHITE}
-          className="face-mouth"
-        />
+        <rect x={18.5} y={16.5 - mouthH / 2} width={7} height={mouthH} rx={1.6} style={EYE} className="face-mouth" />
       )}
     </svg>
   );
 };
 
-function pill(cx: number, cy: number, w: number, h: number, fill = WHITE) {
-  return <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={w / 2} fill={fill} />;
+/** One eye shape, adapted to the chosen eye style. */
+function eye(style: EyeStyle, cx: number, cy: number, w: number, h: number) {
+  if (style === 'round' && h > w * 1.2) {
+    const r = Math.min(w, h) * 0.6;
+    return <circle cx={cx} cy={cy} r={r} style={EYE} />;
+  }
+  const rx = style === 'pixel' ? Math.min(1.3, w / 4) : w / 2;
+  const hh = style === 'pixel' && h > w * 1.2 ? h * 0.78 : h;
+  return <rect x={cx - w / 2} y={cy - hh / 2} width={w} height={hh} rx={rx} style={EYE} />;
 }
 
-function arc(cx: number, cy: number, up: boolean, color = WHITE) {
+function arc(cx: number, cy: number, up: boolean, color?: string) {
   const d = up
     ? `M${cx - 3.6} ${cy + 1.8} Q${cx} ${cy - 4.2} ${cx + 3.6} ${cy + 1.8}`
     : `M${cx - 3.6} ${cy - 0.2} Q${cx} ${cy + 3.4} ${cx + 3.6} ${cy - 0.2}`;
-  return <path d={d} stroke={color} strokeWidth={2.4} strokeLinecap="round" />;
+  return (
+    <path d={d} strokeWidth={2.4} strokeLinecap="round" fill="none" style={{ stroke: color ?? 'var(--eye)' }} />
+  );
 }
 
 function heart(cx: number, cy: number) {
   return (
     <path
       d={`M${cx} ${cy + 4.2} L${cx - 3.9} ${cy + 0.3} A2.25 2.25 0 0 1 ${cx} ${cy - 2.6} A2.25 2.25 0 0 1 ${cx + 3.9} ${cy + 0.3} Z`}
-      fill={TUNGSTEN}
+      style={ACCENT_FILL}
     />
   );
 }
@@ -130,14 +137,14 @@ function cross(cx: number, cy: number) {
   return (
     <path
       d={`M${cx - 3} ${cy - 3} L${cx + 3} ${cy + 3} M${cx + 3} ${cy - 3} L${cx - 3} ${cy + 3}`}
-      stroke={TUNGSTEN}
       strokeWidth={2.2}
       strokeLinecap="round"
+      style={{ stroke: 'var(--color-orange-500)' }}
     />
   );
 }
 
-function renderEyes(mood: FaceMood): React.ReactNode {
+function renderEyes(mood: FaceMood, s: EyeStyle): React.ReactNode {
   switch (mood) {
     case 'happy':
       return (
@@ -149,21 +156,21 @@ function renderEyes(mood: FaceMood): React.ReactNode {
     case 'focused':
       return (
         <>
-          {pill(EYE_L, EYE_Y + 1, 7.5, 3.6)}
-          {pill(EYE_R, EYE_Y + 1, 7.5, 3.6)}
+          {eye(s, EYE_L, EYE_Y + 1, 7.5, 3.6)}
+          {eye(s, EYE_R, EYE_Y + 1, 7.5, 3.6)}
         </>
       );
     case 'curious':
       return (
         <>
-          {pill(EYE_L, EYE_Y, 6.4, 12.4)}
-          {pill(EYE_R, EYE_Y - 0.8, 4.6, 8.2)}
+          {eye(s, EYE_L, EYE_Y, 6.4, 12.4)}
+          {eye(s, EYE_R, EYE_Y - 0.8, 4.6, 8.2)}
         </>
       );
     case 'wink':
       return (
         <>
-          {pill(EYE_L, EYE_Y, 5.6, 11)}
+          {eye(s, EYE_L, EYE_Y, 5.6, 11)}
           {arc(EYE_R, EYE_Y, false)}
         </>
       );
@@ -184,22 +191,22 @@ function renderEyes(mood: FaceMood): React.ReactNode {
     case 'sleepy':
       return (
         <>
-          {arc(EYE_L, EYE_Y + 1, false, '#a1a1aa')}
-          {arc(EYE_R, EYE_Y + 1, false, '#a1a1aa')}
+          {arc(EYE_L, EYE_Y + 1, false, SLEEPY)}
+          {arc(EYE_R, EYE_Y + 1, false, SLEEPY)}
         </>
       );
     case 'alert':
       return (
         <>
-          {pill(EYE_L, EYE_Y, 6.2, 13)}
-          {pill(EYE_R, EYE_Y, 6.2, 13)}
+          {eye(s, EYE_L, EYE_Y, 6.2, 13)}
+          {eye(s, EYE_R, EYE_Y, 6.2, 13)}
         </>
       );
     default:
       return (
         <>
-          {pill(EYE_L, EYE_Y, 5.6, 11)}
-          {pill(EYE_R, EYE_Y, 5.6, 11)}
+          {eye(s, EYE_L, EYE_Y, 5.6, 11)}
+          {eye(s, EYE_R, EYE_Y, 5.6, 11)}
         </>
       );
   }

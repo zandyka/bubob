@@ -204,6 +204,11 @@ export class WinHelperBridge {
     return this.call('input.mouse.move', { dx: Math.round(dx), dy: Math.round(dy) }, 1000);
   }
 
+  /** Absolute placement in physical pixels. Needs a win-helper built after Dec 2026. */
+  setCursorPos(x: number, y: number): Promise<{ ok: boolean }> {
+    return this.call('input.mouse.setpos', { x: Math.round(x), y: Math.round(y) }, 1000);
+  }
+
   clickMouse(button: 'left' | 'right' | 'middle', action: 'click' | 'down' | 'up' | 'double' = 'click'): Promise<{ ok: boolean }> {
     return this.call('input.mouse.click', { button, action }, 1500);
   }

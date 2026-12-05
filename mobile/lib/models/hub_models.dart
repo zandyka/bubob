@@ -702,6 +702,135 @@ class PendingApprovalItem {
       );
 }
 
+/// Lenient number parser: accepts num, numeric strings, or ISO dates (epoch ms).
+int _parseEpochOrInt(dynamic v) {
+  if (v is num) return v.toInt();
+  if (v is String) {
+    final asInt = int.tryParse(v);
+    if (asInt != null) return asInt;
+    final asDate = DateTime.tryParse(v);
+    if (asDate != null) return asDate.millisecondsSinceEpoch;
+  }
+  return 0;
+}
+
+double? _parseDoubleOrNull(dynamic v) {
+  if (v is num) return v.toDouble();
+  if (v is String) return double.tryParse(v);
+  return null;
+}
+
+String _parseString(dynamic v, [String fallback = '']) {
+  if (v == null) return fallback;
+  if (v is String) return v;
+  return v.toString();
+}
+
+List<Map<String, dynamic>> _parseMapList(dynamic v) {
+  if (v is! List) return const [];
+  return v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+}
+
+/// One line of a live AI agent session tail (shared by `agentFeed` and `agentRuns`).
+class AgentLine {
+  final String id;
+
+  /// 'prompt' | 'text' | 'tool' | 'result' | 'error' | 'status'
+  final String kind;
+  final String text;
+  final int at;
+
+  const AgentLine({
+    required this.id,
+    required this.kind,
+    required this.text,
+    this.at = 0,
+  });
+
+  factory AgentLine.fromJson(Map<String, dynamic> j) => AgentLine(
+        id: _parseString(j['id']),
+        kind: _parseString(j['kind'], 'text'),
+        text: _parseString(j['text']),
+        at: _parseEpochOrInt(j['at']),
+      );
+}
+
+/// Tail of the live AI agent session on the PC.
+class AgentFeed {
+  final String label;
+  final String? sessionId;
+  final List<AgentLine> lines;
+
+  const AgentFeed({this.label = '', this.sessionId, this.lines = const []});
+
+  bool get isEmpty => lines.isEmpty;
+
+  factory AgentFeed.fromJson(Map<String, dynamic> j) => AgentFeed(
+        label: _parseString(j['label']),
+        sessionId: j['sessionId'] == null ? null : _parseString(j['sessionId']),
+        lines: _parseMapList(j['lines']).map(AgentLine.fromJson).toList(),
+      );
+}
+
+/// A prompt the phone (or PC) started through a CLI agent on the PC.
+class AgentRun {
+  final String id;
+
+  /// 'claude_code' | 'codex' | 'gemini'
+  final String cli;
+  final String prompt;
+  final String cwd;
+
+  /// 'running' | 'done' | 'error' | 'stopped'
+  final String status;
+  final int startedAt;
+  final int? endedAt;
+  final double? costUsd;
+  final List<AgentLine> lines;
+
+  const AgentRun({
+    required this.id,
+    required this.cli,
+    required this.prompt,
+    this.cwd = '',
+    this.status = 'running',
+    this.startedAt = 0,
+    this.endedAt,
+    this.costUsd,
+    this.lines = const [],
+  });
+
+  bool get isRunning => status == 'running';
+
+  factory AgentRun.fromJson(Map<String, dynamic> j) => AgentRun(
+        id: _parseString(j['id']),
+        cli: _parseString(j['cli'], 'claude_code'),
+        prompt: _parseString(j['prompt']),
+        cwd: _parseString(j['cwd']),
+        status: _parseString(j['status'], 'running'),
+        startedAt: _parseEpochOrInt(j['startedAt']),
+        endedAt: j['endedAt'] == null ? null : _parseEpochOrInt(j['endedAt']),
+        costUsd: _parseDoubleOrNull(j['costUsd']),
+        lines: _parseMapList(j['lines']).map(AgentLine.fromJson).toList(),
+      );
+}
+
+/// Friendly name for an agent CLI id.
+String agentCliLabel(String cli) {
+  switch (cli) {
+    case 'claude_code':
+      return 'Claude Code';
+    case 'codex':
+      return 'Codex';
+    case 'gemini':
+      return 'Gemini';
+    default:
+      return cli.isEmpty ? 'Agent' : cli;
+  }
+}
+
+List<AgentRun> parseAgentRuns(dynamic v) => _parseMapList(v).map(AgentRun.fromJson).toList();
+
 class AudioDeviceItem {
   final String id;
   final String name;
@@ -833,6 +962,10 @@ class HubSnapshot {
   final ShutdownTimerState shutdownTimer;
   final List<QuickShortcut> shortcuts;
   final bool allowArbitraryTerminal;
+  final AgentFeed agentFeed;
+  final List<AgentRun> agentRuns;
+  final List<String> agentWorkspaces;
+  final String defaultAgentCli;
 
   const HubSnapshot({
     this.pcName = 'Windows PC',
@@ -863,6 +996,10 @@ class HubSnapshot {
     this.shutdownTimer = const ShutdownTimerState(),
     this.shortcuts = const [],
     this.allowArbitraryTerminal = false,
+    this.agentFeed = const AgentFeed(),
+    this.agentRuns = const [],
+    this.agentWorkspaces = const [],
+    this.defaultAgentCli = 'claude_code',
   });
 
   HubSnapshot copyWith({
@@ -888,6 +1025,8 @@ class HubSnapshot {
     MemoryIndexStats? memoryStats,
     MonevBridgeState? monev,
     ShutdownTimerState? shutdownTimer,
+    AgentFeed? agentFeed,
+    List<AgentRun>? agentRuns,
   }) =>
       HubSnapshot(
         pcName: pcName,
@@ -918,6 +1057,10 @@ class HubSnapshot {
         shutdownTimer: shutdownTimer ?? this.shutdownTimer,
         shortcuts: shortcuts,
         allowArbitraryTerminal: allowArbitraryTerminal,
+        agentFeed: agentFeed ?? this.agentFeed,
+        agentRuns: agentRuns ?? this.agentRuns,
+        agentWorkspaces: agentWorkspaces,
+        defaultAgentCli: defaultAgentCli,
       );
 
   factory HubSnapshot.fromJson(Map<String, dynamic> j) {
@@ -996,6 +1139,16 @@ class HubSnapshot {
           .map((e) => QuickShortcut.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
       allowArbitraryTerminal: (j['allowArbitraryTerminal'] as bool?) ?? false,
+      agentFeed: j['agentFeed'] is Map
+          ? AgentFeed.fromJson(Map<String, dynamic>.from(j['agentFeed'] as Map))
+          : const AgentFeed(),
+      agentRuns: parseAgentRuns(j['agentRuns']),
+      agentWorkspaces: j['agentWorkspaces'] is List
+          ? (j['agentWorkspaces'] as List).where((e) => e != null).map((e) => e.toString()).toList()
+          : const [],
+      defaultAgentCli: (j['defaultAgentCli'] is String && (j['defaultAgentCli'] as String).isNotEmpty)
+          ? j['defaultAgentCli'] as String
+          : 'claude_code',
     );
   }
 }

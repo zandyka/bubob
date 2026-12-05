@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import {
+  AgentCli,
+  AgentRun,
   AppSettings,
+  MonevBridgeState,
   CalendarEventItem,
   ClipboardState,
   ColorPickResult,
@@ -138,6 +141,17 @@ export interface BubobDesktopApi {
   startWindowDrag: (deltaX: number, deltaY: number) => void;
   quitApp: () => void;
   getCursorOffset: () => Promise<{ dx: number; dy: number }>;
+  // AI console (headless Claude Code / Codex / Gemini runs)
+  runAgent: (input: { cli: AgentCli; prompt: string; cwd?: string }) => Promise<AgentRun>;
+  stopAgentRun: (id: string) => Promise<boolean>;
+  onAgentRuns: (callback: (runs: AgentRun[]) => void) => () => void;
+  addAgentWorkspace: () => Promise<string[]>;
+  removeAgentWorkspace: (dir: string) => Promise<string[]>;
+  // Monev Helper
+  monevCommand: (action: string, payload?: Record<string, unknown>) => Promise<{ result: unknown; state: MonevBridgeState }>;
+  // Phone mirror (scrcpy)
+  mirrorPhone: (mode: 'wifi' | 'usb') => Promise<{ ok: boolean; message: string }>;
+  getPhoneAddresses: () => Promise<string[]>;
   // Tray Control Center
   openControlCenter: (section?: ControlSection) => Promise<void>;
   onControlNavigate: (callback: (section: ControlSection) => void) => () => void;
@@ -244,6 +258,18 @@ const api: BubobDesktopApi = {
   startWindowDrag: (dx, dy) => ipcRenderer.send('bubob:window:drag-by', dx, dy),
   quitApp: () => ipcRenderer.send('bubob:app:quit'),
   getCursorOffset: () => ipcRenderer.invoke('bubob:cursor:offset'),
+  runAgent: (input) => ipcRenderer.invoke('bubob:agents:run', input),
+  stopAgentRun: (id) => ipcRenderer.invoke('bubob:agents:stop', id),
+  onAgentRuns: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, runs: AgentRun[]) => callback(runs);
+    ipcRenderer.on('bubob:agents:runs', listener);
+    return () => ipcRenderer.removeListener('bubob:agents:runs', listener);
+  },
+  addAgentWorkspace: () => ipcRenderer.invoke('bubob:workspaces:add'),
+  removeAgentWorkspace: (dir) => ipcRenderer.invoke('bubob:workspaces:remove', dir),
+  monevCommand: (action, payload) => ipcRenderer.invoke('bubob:monev:command', action, payload),
+  mirrorPhone: (mode) => ipcRenderer.invoke('bubob:phone:mirror', mode),
+  getPhoneAddresses: () => ipcRenderer.invoke('bubob:phone:addresses'),
   openControlCenter: (section) => ipcRenderer.invoke('bubob:control:open', section),
   onControlNavigate: (callback) => {
     const listener = (_evt: Electron.IpcRendererEvent, section: ControlSection) => callback(section);

@@ -5,6 +5,7 @@ import {
   BatteryMedium,
   CalendarClock,
   Camera,
+  ClipboardCheck,
   Check,
   Code2,
   Copy,
@@ -44,6 +45,7 @@ import {
 import type { ControlSection, HubSnapshot, HudEvent, TransferFileItem } from '../../shared/types';
 import { formatBytes, formatClock, formatShortHours } from '../utils/format';
 import { formatUntil, type LiveActivity } from './activity';
+import { MonevStrip } from './MonevCard';
 
 const ICON = { strokeWidth: 1.6 } as const;
 
@@ -143,6 +145,16 @@ export function useActivityEars({
           </span>
         ),
         right: <span className="thinking-dots" aria-label="working"><i /><i /><i /></span>,
+      };
+    case 'monev':
+      return {
+        left: (
+          <span className="flex items-center gap-1.5">
+            <ClipboardCheck className="w-3.5 h-3.5 text-orange-400" {...ICON} />
+            <span className="text-[11px] text-zinc-300">Monev</span>
+          </span>
+        ),
+        right: <span className="w-1.5 h-1.5 rounded-full bg-orange-500 bubob-led-breathe" />,
       };
     case 'pomodoro':
       return {
@@ -251,6 +263,8 @@ export function NotchHome({
       )}
 
       {modules.glances && <Glances snapshot={snapshot} />}
+
+      {modules.monev && <MonevStrip monev={snapshot.monev} />}
 
       <div className="flex items-center justify-between pt-0.5">
         <div className="flex items-center gap-1">

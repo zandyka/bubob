@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import '../models/hub_models.dart';
 import '../services/remote_controller.dart';
 import '../theme/nexo_theme.dart';
+import '../widgets/ai_console_card.dart';
 import '../widgets/bubob_face.dart';
 import '../widgets/now_playing_strip.dart';
+import 'remote_screen_page.dart';
 
 class DashboardTab extends StatelessWidget {
   const DashboardTab({super.key});
@@ -259,6 +261,10 @@ class DashboardTab extends StatelessWidget {
             snap: snap,
             connected: ctrl.isConnected,
             onAsk: () => _openAskScreenSheet(context),
+            onLiveScreen: () {
+              HapticFeedback.mediumImpact();
+              RemoteScreenPage.open(context);
+            },
             onStandby: () {
               HapticFeedback.lightImpact();
               ctrl.toggleStandbyDisplay();
@@ -268,6 +274,10 @@ class DashboardTab extends StatelessWidget {
               ctrl.pomodoroAction('toggle');
             },
           ),
+          const SizedBox(height: 14),
+
+          // Talk to Claude Code / Codex / Gemini on the PC.
+          const AiConsoleCard(),
           const SizedBox(height: 14),
 
           // Pending agent approvals — same banner as the desktop notch.
@@ -797,6 +807,7 @@ class _PulseHero extends StatelessWidget {
   final HubSnapshot snap;
   final bool connected;
   final VoidCallback onAsk;
+  final VoidCallback onLiveScreen;
   final VoidCallback onStandby;
   final VoidCallback onPomodoro;
 
@@ -804,6 +815,7 @@ class _PulseHero extends StatelessWidget {
     required this.snap,
     required this.connected,
     required this.onAsk,
+    required this.onLiveScreen,
     required this.onStandby,
     required this.onPomodoro,
   });
@@ -858,7 +870,7 @@ class _PulseHero extends StatelessWidget {
             children: [
               Text(
                 formatDurationShort(coding.todaySeconds),
-                style: NexoText.metric(40, color: coding.isCodingNow ? NexoColors.accent : NexoColors.textPrimary),
+                style: NexoText.display(42, color: coding.isCodingNow ? NexoColors.accent : NexoColors.textPrimary),
               ),
               const SizedBox(width: 8),
               const Text('coding today', style: TextStyle(fontSize: 13, color: NexoColors.textMuted)),
@@ -898,16 +910,25 @@ class _PulseHero extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _PillButton(label: 'Ask about screen', icon: Icons.visibility_outlined, onTap: onAsk),
+                flex: 6,
+                child: _PillButton(
+                  label: 'Live screen',
+                  icon: Icons.cast_rounded,
+                  primary: true,
+                  onTap: onLiveScreen,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _PillButton(
-                  label: snap.standbyActive ? 'Standby on' : 'Standby',
-                  icon: Icons.nightlight_round,
-                  active: snap.standbyActive,
-                  onTap: onStandby,
-                ),
+                flex: 5,
+                child: _PillButton(label: 'Ask', icon: Icons.visibility_outlined, onTap: onAsk),
+              ),
+              const SizedBox(width: 8),
+              _RoundPillButton(
+                icon: Icons.nightlight_round,
+                tooltip: snap.standbyActive ? 'Standby on' : 'Standby',
+                active: snap.standbyActive,
+                onTap: onStandby,
               ),
             ],
           ),
@@ -989,8 +1010,52 @@ class _PillButton extends StatelessWidget {
                 Icon(icon, size: 16, color: fg),
                 const SizedBox(width: 7),
               ],
-              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: fg),
+                ),
+              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Round icon-only sibling of [_PillButton] (keeps the hero action row to three items).
+class _RoundPillButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool active;
+
+  const _RoundPillButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: active ? NexoColors.accentMuted : const Color(0x14FFFFFF),
+        shape: CircleBorder(
+          side: BorderSide(color: active ? NexoColors.accentBorder : Colors.transparent),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 18, color: active ? NexoColors.accent : NexoColors.textPrimary),
           ),
         ),
       ),

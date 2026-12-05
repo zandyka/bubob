@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type {
+  Appearance,
   AppSettings,
+  EyeColor,
+  EyeStyle,
   GlassPreset,
+  NotchScale,
+  StandbyClockStyle,
   IslandShape,
   MediaProgressStyle,
   NotchModules,
@@ -9,6 +14,7 @@ import type {
 } from '../../shared/types';
 import type { FaceMood } from '../notch/activity';
 import { NotchFace } from '../notch/NotchFace';
+import { PALETTES } from '../shared/appearance';
 import { Group, Row, Segmented, Switch, ghostBtn } from './ui';
 
 const MOODS: Array<{ mood: FaceMood; label: string }> = [
@@ -28,6 +34,8 @@ const MODULE_ROWS: Array<{ key: keyof NotchModules; title: string; desc: string 
   { key: 'upcomingEvents', title: 'Upcoming heads-up', desc: 'Calendar events and reminders 10 minutes ahead.' },
   { key: 'shelf', title: 'File shelf', desc: 'Drop files on the notch, drag them back out anywhere.' },
   { key: 'clipboard', title: 'Clipboard strip', desc: 'Last few copies, one click to paste again.' },
+  { key: 'aiConsole', title: 'AI console', desc: 'Watch agents work and send them prompts from the notch.' },
+  { key: 'monev', title: 'Monev', desc: 'Report status, one-tap AI fill and an evening nudge.' },
   { key: 'glances', title: 'Glances', desc: 'Coding time, Antigravity quota and focus timer on the card.' },
 ];
 
@@ -53,6 +61,11 @@ export function NotchSection() {
     setSettings({ ...settings, ...partial });
     const saved = await window.bubob?.updateSettings(partial);
     if (saved) setSettings(saved);
+  };
+
+  const setAppearance = (partial: Partial<Appearance>) => {
+    if (!settings) return;
+    void patch({ appearance: { ...settings.appearance, ...partial } });
   };
 
   const setModule = (key: keyof NotchModules, on: boolean) => {
@@ -97,7 +110,14 @@ export function NotchSection() {
             style={{ borderRadius: isNotch ? '0 0 16px 16px' : '16px' }}
           >
             {settings.useMascot ? (
-              <NotchFace mood={previewMood} width={40} lookX={look.x} lookY={look.y} bobbing={previewMood === 'in_love'} />
+              <NotchFace
+                mood={previewMood}
+                width={40}
+                lookX={look.x}
+                lookY={look.y}
+                eyeStyle={settings.appearance.eyeStyle}
+                bobbing={previewMood === 'in_love'}
+              />
             ) : (
               <span className="text-[11px] text-zinc-500">Custom logo</span>
             )}
@@ -126,6 +146,110 @@ export function NotchSection() {
           </div>
         </div>
       </div>
+
+      <Group title="Make it yours">
+        <div className="px-4 py-4">
+          <div className="text-[13px] text-zinc-100">Color</div>
+          <div className="mt-0.5 text-[12px] text-zinc-500">Recolors the notch, Control Center and standby at once.</div>
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            {PALETTES.map((p) => {
+              const active = settings.appearance.accent === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.name}
+                  onClick={() => setAppearance({ accent: p.id })}
+                  className={`group flex flex-col items-center gap-1.5 w-[60px] py-2 rounded-2xl transition-colors duration-150 ${
+                    active ? 'bg-white/[0.07]' : 'hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <span
+                    className={`w-8 h-8 rounded-full transition-transform duration-200 ${active ? 'scale-110' : 'group-hover:scale-105'}`}
+                    style={{
+                      background: `radial-gradient(circle at 32% 30%, ${p.soft} 0%, ${p.main} 62%)`,
+                      boxShadow: active ? `0 0 0 2px #0b0b0d, 0 0 0 4px ${p.main}` : 'inset 0 0 0 1px rgba(255,255,255,0.12)',
+                    }}
+                  />
+                  <span className={`text-[11.5px] ${active ? 'text-zinc-100' : 'text-zinc-500'}`}>{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <Row title="Eye color">
+          <Segmented<EyeColor>
+            value={settings.appearance.eyeColor}
+            onChange={(v) => setAppearance({ eyeColor: v })}
+            options={[
+              { value: 'snow', label: 'Snow' },
+              { value: 'cream', label: 'Cream' },
+              { value: 'accent', label: 'Match color' },
+            ]}
+          />
+        </Row>
+        <Row title="Eye shape">
+          <Segmented<EyeStyle>
+            value={settings.appearance.eyeStyle}
+            onChange={(v) => setAppearance({ eyeStyle: v })}
+            options={[
+              { value: 'pill', label: 'Pill' },
+              { value: 'round', label: 'Round' },
+              { value: 'pixel', label: 'Pixel' },
+            ]}
+          />
+        </Row>
+        <Row title="Notch size">
+          <Segmented<NotchScale>
+            value={settings.appearance.notchScale}
+            onChange={(v) => setAppearance({ notchScale: v })}
+            options={[
+              { value: 'compact', label: 'Compact' },
+              { value: 'regular', label: 'Regular' },
+              { value: 'roomy', label: 'Roomy' },
+            ]}
+          />
+        </Row>
+        <Row title="Personality" desc="When idle, Bubob looks around, yawns and winks now and then.">
+          <Switch
+            label="Personality"
+            on={settings.appearance.personality}
+            onChange={(v) => setAppearance({ personality: v })}
+          />
+        </Row>
+      </Group>
+
+      <Group title="Standby screen" aside={
+        <button type="button" className="text-[12px] text-zinc-400 hover:text-zinc-100" onClick={() => void window.bubob?.setStandbyMode(true)}>
+          Preview (Esc to close)
+        </button>
+      }>
+        <Row title="Clock">
+          <Segmented<StandbyClockStyle>
+            value={settings.appearance.standbyClock}
+            onChange={(v) => setAppearance({ standbyClock: v })}
+            options={[
+              { value: 'serif', label: 'Serif' },
+              { value: 'stack', label: 'Stacked' },
+              { value: 'analog', label: 'Analog' },
+            ]}
+          />
+        </Row>
+        <Row title="Night mode" desc="Dims and warms the screen from 22:00 to 06:00; Bubob falls asleep.">
+          <Switch
+            label="Night dim"
+            on={settings.appearance.standbyNightDim}
+            onChange={(v) => setAppearance({ standbyNightDim: v })}
+          />
+        </Row>
+        <Row title="Burn-in protection" desc="Shifts everything a few pixels every minute.">
+          <Switch
+            label="Pixel shift"
+            on={settings.appearance.standbyPixelShift}
+            onChange={(v) => setAppearance({ standbyPixelShift: v })}
+          />
+        </Row>
+      </Group>
 
       <Group title="Shape and material">
         <Row title="Shape" desc="Hang from the top edge like a notch, or float as an island.">
