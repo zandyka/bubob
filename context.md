@@ -1,0 +1,150 @@
+# Bubob — Secondary Laptop Development Context (`context.md`)
+
+> **Important Role Notice for AI Agents & Developers on This Machine:**
+> This machine is a **secondary coding laptop** ("numpang coding"). The owner's **primary host PC**, **paired Android phone**, **Antigravity local memory (`~/.gemini/antigravity/`)**, and **runtime user data (`~/.bubob-widget/`)** live on the owner's main laptop.
+>
+> **Your focus on this laptop is strictly:**
+> 1. **Updating & polishing UI** (Desktop Dynamic Island Notch, Standby Display, Floating Overlay, and Android Flutter Deck).
+> 2. **Improving system reliability, performance, and code quality.**
+> 3. **Adding new features** cleanly with tests and pushing back to `origin/main` so the owner can `git pull`, build, and run on their main laptop.
+>
+> **Do NOT do on this secondary laptop:**
+> - Do NOT enable Windows Auto-Start (`HKCU\...\Run`), install Sunshine/Chrome Remote Desktop host services, or modify system startup on this machine.
+> - Do NOT pair the owner's phone permanently to this laptop or commit any personal tokens, API keys, `.env`, or `*.apk` binaries.
+> - Do NOT rename the product (name is **Bubob**) or remove existing features.
+
+---
+
+## 1. What Bubob Is
+
+**Bubob** is a unified Windows Dynamic Island / Top-Edge Glass Notch widget + native Flutter Android companion app combining:
+- **Core Coding & Remote Control (ex-Nexo):** Active IDE coding hours + 7-day chart + daily streak, AI token & USD cost tracker, synchronized Pomodoro, Spotify/SMTC media sync, File Drop & full Remote PC File Explorer (`C:`, `D:`, upload/download/mkdir), Monev Helper Chrome extension remote, Master & Per-App Volume Mixer, Brightness, Power actions + Scheduled Timer, full-page non-scrollable Trackpad, Quick Launch (including Antigravity).
+- **Companion Avatar & AI Monitoring (TwoCode-inspired):** Interactive animated **Bubob Avatar** (6 moods: *focused, happy, curious, wink, in_love, dizzy* on 5x poke, natural blink, idle float, headphone music bob, speaking mouth waveform, switchable with custom logo), live local AI Agent watcher (Antigravity, Claude Code, Codex, Hermes) with completion chime, In-Island & Mobile Approvals (with 1-click Claude Code hook), **Ask About Your Screen** Vision AI (`Alt+Shift+B`), and **Antigravity 5-hour rolling quota tracking** (remaining `%`, tokens, reset countdown, manual calibration).
+- **Notch Ecosystem (NotchPixel-inspired):** Synced Lyrics (LRCLIB), spinning vinyl, 3 visualizer styles, 5 progress styles, concave MacBook Notch vs Floating Island shapes, pointer-dwell hover delay, auto-retract / hidden-until-hover, Clipboard History + Snippets + OCR, File Shelf (drag-in, multi-select, OS drag-out, QR browser transfer), 18+ Widgets + Floating Desktop Overlay (`#overlay`), Global Mic Mute (`Ctrl+Alt+M`), Screenshot/Snip/Screen Recording/Color Picker, Reminders + Calendar ICS, Web Drawer, OBS indicator, Game Strip over fullscreen apps, loopback HTTP API (`POST /notify`, `POST /tile`).
+- **Mobile Deck & Workflows:**
+  - **4-way Deck (`Pad | Keys | Mic | Brief`):** Non-scrollable precision Trackpad; Full Wireless Keyboard (live LCP diff, batch mode, latching modifiers, soft QWERTY + symbols + F1–F12); Live Phone-to-PC Mic Talk (Hold-to-Talk & Hands-Free PCM16 WebSocket streaming to PC speakers/VB-Cable + Voice-to-Text `id-ID`/`en-US`); **Office Brief / Meeting Recorder** (Live Speech + Audio WAV upload → editable Transcript Notepad → Auto Summary & Action Plan enriched with **Antigravity local memory** `~/.gemini/antigravity/brain/*/*.md` → synced Markdown export in `~/Documents/Bubob Notes/`).
+  - **2-Way Instant Screenshot Sync:** Android MediaStore screenshot auto-watcher & manual send → pops thumbnail toast on Desktop Notch + auto-copies to Windows Clipboard (`Ctrl+V` ready); Laptop `Win+Shift+S` / `PrtSc` / `Shot` → auto-syncs to Phone `Drop → SS` gallery with 1-tap Save to Gallery.
+  - **Bubob Full-Screen Standby Display (`#standby`, `Ctrl+Alt+L` or toggle from Phone):** Full-screen optical smoked-glass ambient screen with giant animated Bubob Avatar, clock, media + lyrics, Antigravity quota, coding/PC stats, and latest brief.
+  - **Remote Lock-Screen Unlock Launcher:** 1-tap `Unlock PC` on Phone wakes the PC monitor (`wake_screen`) and launches Chrome Remote Desktop or Moonlight (Windows Service mode).
+
+---
+
+## 2. Repository Map
+
+```text
+.
+├── desktop/                          # Electron + React + TypeScript + Tailwind v4 + Vitest
+│   ├── shared/types.ts               # Shared TypeScript contracts (HubSnapshot, AppSettings, etc.)
+│   ├── electron/
+│   │   ├── main.ts                   # Electron windows (Notch, #overlay, #standby), IPC, poll loops, tray
+│   │   ├── preload.ts                # Sandboxed contextBridge (window.bubob)
+│   │   ├── server/
+│   │   │   ├── apiServer.ts          # Express REST + WebSocket server (:47821) for Android & Monev
+│   │   │   └── auth.ts               # 6-digit PIN pairing & SHA-256 bearer token auth
+│   │   └── services/
+│   │       ├── aiTokenTracker.ts     # AI logs + Antigravity 5h rolling quota & calibration
+│   │       ├── antigravityMemoryService.ts # Local ~/.gemini/antigravity/brain/*.md memory indexer
+│   │       ├── meetingService.ts     # Brief recorder, AI/local summarizer & Markdown notepad export
+│   │       ├── screenshotSyncService.ts # 2-way screenshot dedupe & sync service
+│   │       ├── agentMonitorService.ts / agentApprovalService.ts
+│   │       ├── codingTracker.ts / pomodoroService.ts / lyricsService.ts
+│   │       ├── clipboardService.ts / fileTransferService.ts / fileExplorerService.ts
+│   │       ├── widgetDataService.ts / notificationService.ts / monevBridgeService.ts
+│   │       ├── screenChatService.ts / shutdownTimer.ts / autoStartService.ts
+│   │       └── winHelperBridge.ts / storage.ts
+│   ├── src/
+│   │   ├── main.tsx                  # Routes #overlay, #standby, and default Notch App
+│   │   ├── index.css                 # Optical smoked-glass system + 60fps spring motion keyframes
+│   │   ├── App.tsx                   # Icon-first Dynamic Island / Notch shell
+│   │   └── components/               # BubobAvatar, BrandLogo, StandbyLockScreenApp, DesktopOverlayApp,
+│   │                                 # MediaCard, CodingCard, AiTokenCard, AgentLiveCard, PomodoroBar,
+│   │                                 # MeetingsPanel, WidgetsPanel, ClipboardPanel, ShelfPanel, ToolsPanel,
+│   │                                 # AskScreenPanel, PairingPanel, SettingsPanel
+│   └── tests/                        # Vitest unit & integration suites
+├── win-helper/                       # .NET 9 Windows native JSON-RPC bridge (net9.0-windows10.0.19041.0)
+│   ├── Program.cs                    # Concurrent stdin/stdout JSON-RPC dispatcher
+│   └── Services/                     # AudioService, VoicePlaybackService, MediaSessionService,
+│                                     # SystemControlService, PowerService, InputService, TelemetryService,
+│                                     # DisplayService, CaptureService, ScreenshotService, WindowTrackerService
+├── mobile/                           # Flutter Android Companion App (Dart 3.11 / Flutter 3.41+)
+│   ├── android/app/src/main/
+│   │   ├── AndroidManifest.xml       # Permissions (MIC, CAMERA, READ_MEDIA_IMAGES) + <queries>
+│   │   └── kotlin/com/nexo/nexo_remote/MainActivity.kt
+│   │                                 # Native PCM16 mic stream, WAV brief recorder, SpeechRecognizer,
+│   │                                 # MediaStore screenshot watcher & gallery saver, external app launcher
+│   ├── lib/
+│   │   ├── theme/nexo_theme.dart     # Unified Optical Smoked Glass palette + BubobGlassSurface
+│   │   ├── models/hub_models.dart    # HubSnapshot & all sub-models
+│   │   ├── services/                 # remote_controller.dart, phone_mic_service.dart
+│   │   ├── screens/                  # home_shell, pairing_screen, dashboard_tab, controls_tab,
+│   │   │                             # input_screen_tab, drop_tab, shortcuts_tab
+│   │   └── widgets/                  # motion_logo, now_playing_strip, brief_recorder_view
+│   └── test/widget_test.dart
+├── Start-Bubob.vbs                   # Silent desktop launcher (for owner's main PC)
+└── package.json                      # Root scripts
+```
+
+---
+
+## 3. Design System & Motion Rules (Strict — Do Not Regress to AI Slop)
+
+- **Aesthetic Direction:** *Tactile, quiet, optical* — neutral obsidian-graphite smoked glass (`#09090B` bg, `#121214` surface, `#1A1A1E` raised), `1px` top specular glass highlights, hairline borders (`rgba(255,255,255,0.08–0.13)`).
+- **Color Discipline:**
+  - **Single warm accent:** Warm Tungsten `#F97316` (`orange-500` / `orange-400`) used sparingly ONLY for live active states, progress, and selection.
+  - **Primary buttons:** Off-white `#F4F4F5` (`zinc-100`) with dark text `#09090B` (`zinc-950`).
+  - **Semantic colors:** Emerald `#22C55E` (connected/completed), Red `#EF4444` (danger/mute/recording).
+  - **BANNED:** No `#38BDF8` ice-cyan slop, no navy-slate (`#0E1118` / `#161B26`), no purple gradients, no emojis in UI, no ALL-CAPS wide-tracked eyebrow labels, no `transition-all`.
+- **Electron Windows Glass Rule:** Chromium `backdrop-filter` on transparent Electron windows cannot blur desktop apps behind the window. Always keep `.glass-shell` dense (`94–95%` opacity graphite) with specular rim shadows, and use an internal blurred ambient layer (e.g., blurred album art) so inner `.glass-card` children refract real blur cleanly.
+- **Icon-First Desktop UI:** Keep the Desktop Notch dock icon-only (with tooltips), avoid verbose filler text/subtitles, and prefer icon + tabular monospace figures (`font-mono-num`).
+- **Keep All Motions Smooth (60fps):** Preserve `.glass-shell` spring morph transitions (`width`, `max-height`, `border-radius`, `transform` with `cubic-bezier(0.22, 1, 0.36, 1)`), `.notch-ear` transitions, `.panel-enter` tab glides, `BubobAvatar` organic float/blink/music-bob/dizzy/morph-pop, and `BrandLogo` orbital rotation.
+
+---
+
+## 4. Technical Gotchas & Guardrails
+
+1. **PowerShell 5.1 (Windows):** Never use `&&` or `||` in PowerShell 5.1 commands; use `;` and check `$LASTEXITCODE`.
+2. **Electron Sandboxed Preload (`preload.ts`):** Do NOT use Node `Buffer` in `preload.ts`; use `Uint8Array`.
+3. **Electron Tray / Drag Icons on Windows:** `nativeImage.createFromDataURL('data:image/svg+xml...')` returns `0x0` on Windows; keep the PNG encoder (`encodeRgbaPng`) in `main.ts`.
+4. **`win-helper.exe` File Lock:** Stop running `win-helper.exe` / `electron.exe` before running `dotnet build win-helper/WinHelper.csproj -c Release`.
+5. **Flutter `file_picker` v13+:** Uses static `FilePicker.pickFiles()` (not `FilePicker.platform.pickFiles()`).
+6. **Dart 3.11+ Lint (`use_null_aware_elements`):** Use `'key': ?value` in map literals instead of `if (value != null) 'key': value`.
+7. **Mobile Trackpad:** Keep Trackpad (`Pad` mode in `InputScreenTab`) 100% non-scrollable so cursor dragging never triggers a parent scroll view.
+8. **Windows Lock Screen Security Boundary:** Never attempt to bypass `Winlogon` authentication or store plaintext Windows passwords. Use Bubob Standby Display (`#standby`) for custom ambient UI and sanctioned remote services (Chrome Remote Desktop / Moonlight+Sunshine) for OS unlock.
+
+---
+
+## 5. Dev, Verification & Sync Workflow (Secondary Laptop)
+
+### First-Time Setup After `git clone`
+```powershell
+git clone https://github.com/zandyka/bubob.git
+cd bubob
+npm --prefix desktop install
+dotnet build win-helper/WinHelper.csproj -c Release
+cd mobile; flutter pub get; cd ..
+```
+
+### Verification Commands (Run Before Every Push)
+```powershell
+# Desktop (TypeScript, Vitest, Electron + Vite build)
+npm --prefix desktop run typecheck
+npm --prefix desktop test
+npm --prefix desktop run build
+
+# Windows Helper (only if C# files changed)
+dotnet build win-helper/WinHelper.csproj -c Release
+
+# Android Flutter (only if mobile/ files changed)
+cd mobile
+flutter analyze
+flutter test
+# Optional: flutter build apk --release
+```
+
+### Push Changes Back for Owner's Main Laptop
+```powershell
+git status
+git add .
+git commit -m "feat/fix/ui: concise summary"
+git push origin main
+```
