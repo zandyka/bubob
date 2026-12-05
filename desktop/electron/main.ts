@@ -23,18 +23,22 @@ import {
   AudioState,
   BrightnessState,
   ColorPickResult,
+  ControlSection,
   HubSnapshot,
+  HudEvent,
   MediaNowPlaying,
   MicState,
   PomodoroPhase,
   PowerAction,
   ProcessInfo,
+  RecordingState,
   SystemQuickState,
   TelemetryData,
   TransferFileItem,
   VoiceIntercomState,
   WaveOutDevice,
 } from '../shared/types';
+import { diffAudioHud, diffBatteryHud, diffBrightnessHud, isHudAllowed } from '../shared/hud';
 import { RemoteApiServer, RemoteSystemAdapter } from './server/apiServer';
 import { AuthService, getLanAddresses } from './server/auth';
 import { AgentApprovalService } from './services/agentApprovalService';
@@ -65,7 +69,9 @@ let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let standbyWindow: BrowserWindow | null = null;
 let webDrawerWindow: BrowserWindow | null = null;
+let controlWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let latestRecording: RecordingState = { active: false, startedAt: null };
 let storage: LocalStorageService;
 let settings: AppSettings;
 let autoStartService: WindowsAutoStartService;
@@ -222,21 +228,81 @@ function buildSnapshot(): HubSnapshot {
     gameStripEnabled: settings.gameStripEnabled,
     useMascot: settings.useMascot,
     completionSound: settings.completionSound,
+    notchModules: settings.notchModules,
+    recording: latestRecording,
     brand: settings.brand,
   };
 }
 
 function pushSnapshotToUi(): void {
   const snap = buildSnapshot();
+  for (const win of [mainWindow, overlayWindow, standbyWindow, controlWindow]) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('bubob:snapshot', snap);
+    }
+  }
+}
+
+/** Droppy-style heads-up: briefly morphs the notch to show a volume/brightness/battery/mic change. */
+function sendHud(event: HudEvent | null): void {
+  if (!event || !isHudAllowed(event, settings.notchModules)) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('bubob:snapshot', snap);
+    mainWindow.webContents.send('bubob:hud', event);
   }
-  if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.webContents.send('bubob:snapshot', snap);
+}
+
+/**
+ * Tray Control Center — every advanced surface (settings, pairing, tools, widgets,
+ * briefs, AI stats) lives here so the top notch can stay small and cute.
+ */
+function openControlCenter(section?: ControlSection): void {
+  if (controlWindow && !controlWindow.isDestroyed()) {
+    if (controlWindow.isMinimized()) controlWindow.restore();
+    controlWindow.show();
+    controlWindow.focus();
+    if (section) controlWindow.webContents.send('bubob:control:navigate', section);
+    return;
   }
-  if (standbyWindow && !standbyWindow.isDestroyed()) {
-    standbyWindow.webContents.send('bubob:snapshot', snap);
+
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const { x, y, width, height } = display.workArea;
+  const winW = Math.min(1040, width - 48);
+  const winH = Math.min(700, height - 48);
+  const win = new BrowserWindow({
+    x: Math.round(x + (width - winW) / 2),
+    y: Math.round(y + (height - winH) / 2),
+    width: winW,
+    height: winH,
+    minWidth: 760,
+    minHeight: 520,
+    show: false,
+    title: `${settings.brand.appName} Control Center`,
+    backgroundColor: '#0b0b0d',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0b0b0d', symbolColor: '#a1a1aa', height: 44 },
+    autoHideMenuBar: true,
+    icon: createBubobTrayImage(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  controlWindow = win;
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => {
+    controlWindow = null;
+  });
+  // Initial section rides in the hash so it never races the renderer's IPC listener.
+  loadRendererUrl(win, section ? `control/${section}` : 'control');
+}
+
+function toggleControlCenter(): void {
+  if (controlWindow && !controlWindow.isDestroyed() && controlWindow.isVisible() && controlWindow.isFocused()) {
+    controlWindow.hide();
+    return;
   }
+  openControlCenter();
 }
 
 function setStandbyWindowActive(active?: boolean): boolean {
@@ -460,169 +526,120 @@ function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Buffer 
   ]);
 }
 
-function createBubobTrayImage(): Electron.NativeImage {
-  const w = 32;
-  const h = 32;
-  const rgba = new Uint8Array(w * h * 4);
-  const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
-    const idx = (y * w + x) * 4;
-    rgba[idx] = r;
-    rgba[idx + 1] = g;
-    rgba[idx + 2] = b;
-    rgba[idx + 3] = a;
-  };
+/** Signed distance to a rounded rectangle centred at (cx, cy) with half-size (hw, hh). */
+function sdRoundRect(px: number, py: number, cx: number, cy: number, hw: number, hh: number, r: number): number {
+  const qx = Math.abs(px - cx) - hw + r;
+  const qy = Math.abs(py - cy) - hh + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
 
-  // Rounded dark glass pill with Ice Cyan (#38BDF8) border & twin eyes
-  for (let y = 6; y <= 25; y++) {
-    for (let x = 2; x <= 29; x++) {
-      const rx = Math.max(0, 10 - x, x - 21);
-      const ry = Math.max(0, 14 - y, y - 17);
-      const dist = Math.hypot(rx, ry);
-      if (dist <= 8.2) {
-        if (dist >= 6.6) setPx(x, y, 56, 189, 248, 255); // Ice Cyan ring
-        else setPx(x, y, 13, 17, 23, 255); // Smoked obsidian interior
+type Rgba = [number, number, number, number];
+
+/** 4x4 supersampled rasteriser so tiny tray glyphs stay crisp at 100–200% scaling. */
+function rasterize(w: number, h: number, shade: (x: number, y: number) => Rgba | null): Uint8Array {
+  const rgba = new Uint8Array(w * h * 4);
+  const ss = 4;
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let sy = 0; sy < ss; sy++) {
+        for (let sx = 0; sx < ss; sx++) {
+          const c = shade(px + (sx + 0.5) / ss, py + (sy + 0.5) / ss);
+          if (!c) continue;
+          const alpha = c[3] / 255;
+          r += c[0] * alpha;
+          g += c[1] * alpha;
+          b += c[2] * alpha;
+          a += alpha;
+        }
+      }
+      const idx = (py * w + px) * 4;
+      if (a > 0) {
+        rgba[idx] = Math.round(r / a);
+        rgba[idx + 1] = Math.round(g / a);
+        rgba[idx + 2] = Math.round(b / a);
+        rgba[idx + 3] = Math.round((a / (ss * ss)) * 255);
       }
     }
   }
-  // Left eye (Ice Cyan) & Right eye (Crisp White)
-  for (let y = 12; y <= 19; y++) {
-    for (let x = 8; x <= 24; x++) {
-      if (Math.hypot(x - 11.5, y - 15.5) <= 2.5) setPx(x, y, 56, 189, 248, 255);
-      if (Math.hypot(x - 20.5, y - 15.5) <= 2.5) setPx(x, y, 244, 244, 246, 255);
-    }
-  }
+  return rgba;
+}
+
+/** Bubob's face: a graphite notch-pill with two soft white eyes — same identity as the notch. */
+function createBubobTrayImage(): Electron.NativeImage {
+  const w = 32;
+  const h = 32;
+  const rgba = rasterize(w, h, (x, y) => {
+    const body = sdRoundRect(x, y, 16, 16, 14.5, 11.5, 9);
+    if (body > 0) return null;
+    const eyeL = sdRoundRect(x, y, 11.2, 16, 2.3, 4.4, 2.3);
+    const eyeR = sdRoundRect(x, y, 20.8, 16, 2.3, 4.4, 2.3);
+    if (eyeL <= 0 || eyeR <= 0) return [245, 245, 244, 255];
+    if (body > -1.1) return [82, 82, 91, 255]; // hairline rim (zinc-600)
+    return [17, 17, 19, 255];
+  });
   return nativeImage.createFromBuffer(encodeRgbaPng(w, h, rgba));
 }
 
 function createFileDragImage(): Electron.NativeImage {
   const w = 32;
   const h = 32;
-  const rgba = new Uint8Array(w * h * 4);
-  const setPx = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
-    const idx = (y * w + x) * 4;
-    rgba[idx] = r;
-    rgba[idx + 1] = g;
-    rgba[idx + 2] = b;
-    rgba[idx + 3] = a;
-  };
-  for (let y = 2; y <= 29; y++) {
-    for (let x = 4; x <= 27; x++) {
-      const border = x <= 5 || x >= 26 || y <= 3 || y >= 28;
-      if (border) setPx(x, y, 56, 189, 248, 255);
-      else setPx(x, y, 20, 24, 34, 245);
+  const rgba = rasterize(w, h, (x, y) => {
+    const card = sdRoundRect(x, y, 16, 16, 11, 13.5, 4);
+    if (card > 0) return null;
+    // three text lines
+    for (const [cy, hw] of [[11, 6.5], [16, 6.5], [21, 4.5]] as const) {
+      if (sdRoundRect(x, y, 16 - (6.5 - hw), cy, hw, 1, 1) <= 0) return [244, 244, 245, 255];
     }
-  }
-  for (const row of [11, 16, 21]) {
-    const endX = row === 21 ? 19 : 22;
-    for (let x = 9; x <= endX; x++) {
-      setPx(x, row, 244, 244, 246, 255);
-      setPx(x, row + 1, 244, 244, 246, 255);
-    }
-  }
+    if (card > -1.2) return [249, 115, 22, 255]; // warm tungsten rim = "in flight"
+    return [24, 24, 27, 245];
+  });
   return nativeImage.createFromBuffer(encodeRgbaPng(w, h, rgba));
 }
 
 function createTrayIcon(): Tray {
   const icon = createBubobTrayImage();
   const t = new Tray(icon);
-  t.setToolTip(`${settings.brand.appName} — Glass Notch & Phone Deck`);
+  t.setToolTip(`${settings.brand.appName} — click for Control Center`);
 
-  const rebuildMenu = () => {
-    const menu = Menu.buildFromTemplate([
-      { label: `${settings.brand.appName} (Port ${settings.serverPort})`, enabled: false },
+  // Menu is rebuilt on every right-click so checkbox states (mic, DND) are always live.
+  const buildMenu = (): Electron.Menu =>
+    Menu.buildFromTemplate([
+      { label: 'Open Control Center', click: () => openControlCenter('overview') },
+      { label: 'Settings', click: () => openControlCenter('settings') },
+      { label: 'Pair phone', click: () => openControlCenter('phone') },
       { type: 'separator' },
       {
-        label: mainWindow?.isVisible() ? 'Hide Notch' : 'Show Notch',
+        label: mainWindow?.isVisible() ? 'Hide notch' : 'Show notch',
         click: () => {
           if (!mainWindow) return;
           if (mainWindow.isVisible()) mainWindow.hide();
           else mainWindow.showInactive();
-          rebuildMenu();
         },
       },
+      { label: 'Standby display', accelerator: 'Ctrl+Alt+L', click: () => setStandbyWindowActive() },
       {
-        label: `Shape: ${settings.islandShape === 'notch' ? 'Notch' : 'Floating Island'}`,
-        click: () => {
-          settings.islandShape = settings.islandShape === 'notch' ? 'island' : 'notch';
-          storage.saveSettings(settings);
-          pushSnapshotToUi();
-          rebuildMenu();
-        },
-      },
-      {
-        label: 'Auto-Retract to Top Edge',
+        label: 'Mute microphone',
         type: 'checkbox',
-        checked: settings.autoRetract,
-        click: (item) => {
-          settings.autoRetract = item.checked;
-          storage.saveSettings(settings);
-          pushSnapshotToUi();
-          rebuildMenu();
-        },
-      },
-      {
-        label: 'Desktop Widget Overlay',
-        type: 'checkbox',
-        checked: widgetData.getState().overlayEnabled,
-        click: (item) => {
-          widgetData.setOverlayConfig(item.checked);
-          syncWidgetOverlayWindow();
-          pushSnapshotToUi();
-          rebuildMenu();
-        },
-      },
-      {
-        label: 'Always on Top',
-        type: 'checkbox',
-        checked: settings.alwaysOnTop,
-        click: (item) => {
-          settings.alwaysOnTop = item.checked;
-          storage.saveSettings(settings);
-          mainWindow?.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver');
-          rebuildMenu();
-        },
-      },
-      {
-        label: 'Start with Windows',
-        type: 'checkbox',
-        checked: settings.autoStart,
-        click: (item) => {
-          const status = autoStartService.setEnabled(item.checked);
-          settings.autoStart = status.enabled;
-          storage.saveSettings(settings);
-          pushSnapshotToUi();
-          rebuildMenu();
-        },
-      },
-      {
-        label: 'Toggle Global Mic Mute (Ctrl+Alt+M)',
+        checked: latestMic.muted,
+        accelerator: 'Ctrl+Alt+M',
         click: () => void toggleGlobalMicMute(),
       },
       {
-        label: 'Open Bubob Drop Folder',
-        click: () => void shell.openPath(fileTransfer.getDropDir()),
-      },
-      {
-        label: 'Snap to Top Center',
+        label: 'Do not disturb',
+        type: 'checkbox',
+        checked: latestSystemQuick.focusAssist,
         click: () => {
-          if (!mainWindow) return;
-          const b = getTopCenterBounds();
-          mainWindow.setPosition(b.x, b.y);
+          latestSystemQuick = { ...latestSystemQuick, focusAssist: !latestSystemQuick.focusAssist };
+          pushSnapshotToUi();
         },
       },
       { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() },
+      { label: `Quit ${settings.brand.appName}`, click: () => app.quit() },
     ]);
-    t.setContextMenu(menu);
-  };
 
-  rebuildMenu();
-  t.on('click', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isVisible()) mainWindow.show();
-    else mainWindow.showInactive();
-  });
+  t.on('click', () => toggleControlCenter());
+  t.on('right-click', () => t.popUpContextMenu(buildMenu()));
   return t;
 }
 
@@ -673,6 +690,7 @@ async function toggleGlobalMicMute(explicitMuted?: boolean): Promise<MicState> {
       body: latestMic.deviceName,
       source: 'mic',
     });
+    sendHud({ kind: 'mic', value: latestMic.volume, muted: latestMic.muted, at: Date.now() });
     pushSnapshotToUi();
     apiServer?.broadcast('mic', latestMic);
   } catch {
@@ -694,6 +712,10 @@ function setupIpc(): void {
       brand: {
         ...settings.brand,
         ...(partial.brand ?? {}),
+      },
+      notchModules: {
+        ...settings.notchModules,
+        ...(partial.notchModules ?? {}),
       },
     };
     if (typeof partial.autoStart === 'boolean' && partial.autoStart !== prevAutoStart) {
@@ -864,10 +886,39 @@ function setupIpc(): void {
     return { text: res.answer, model: res.model };
   });
 
+  // Cursor offset from the notch face, so Bubob's eyes can glance at the pointer anywhere on screen.
+  ipcMain.handle('bubob:cursor:offset', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { dx: 0, dy: 0 };
+    const cursor = screen.getCursorScreenPoint();
+    const [wx, wy] = mainWindow.getPosition();
+    const [ww] = mainWindow.getSize();
+    return { dx: cursor.x - (wx + ww / 2), dy: cursor.y - (wy + 16) };
+  });
+
+  // Tray Control Center
+  ipcMain.handle('bubob:control:open', (_evt, section?: ControlSection) => {
+    openControlCenter(section);
+  });
+
+  // Screen recording runs in the notch renderer (MediaRecorder); other windows ask it via main.
+  ipcMain.handle('bubob:recording:toggle', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('bubob:recording:command', latestRecording.active ? 'stop' : 'start');
+    }
+  });
+  ipcMain.on('bubob:recording:state', (_evt, state: RecordingState) => {
+    latestRecording = {
+      active: Boolean(state?.active),
+      startedAt: state?.active ? (state.startedAt ?? Date.now()) : null,
+    };
+    pushSnapshotToUi();
+  });
+
   // File Shelf + Bubob Drop
-  ipcMain.handle('bubob:files:pick', async () => {
-    if (!mainWindow) return [];
-    const res = await dialog.showOpenDialog(mainWindow, {
+  ipcMain.handle('bubob:files:pick', async (evt) => {
+    const parent = BrowserWindow.fromWebContents(evt.sender) ?? mainWindow;
+    if (!parent) return [];
+    const res = await dialog.showOpenDialog(parent, {
       title: 'Add files to Bubob Shelf & Drop',
       properties: ['openFile', 'multiSelections'],
     });
@@ -951,13 +1002,17 @@ function setupIpc(): void {
 
   // System Controls, Audio, Mic & Capture Tools
   ipcMain.handle('bubob:audio:master', async (_evt, volume?: number, muted?: boolean) => {
+    const prevAudio = latestAudio;
     latestAudio = await winHelper.setMasterVolume(volume, muted);
+    sendHud(diffAudioHud(prevAudio, latestAudio));
     pushSnapshotToUi();
     apiServer.broadcast('audio', latestAudio);
     return latestAudio;
   });
   ipcMain.handle('bubob:brightness:set', async (_evt, brightness: number) => {
+    const prevBrightness = latestBrightness;
     latestBrightness = await winHelper.setBrightness(brightness);
+    sendHud(diffBrightnessHud(prevBrightness, latestBrightness));
     pushSnapshotToUi();
     apiServer.broadcast('brightness', latestBrightness);
     return latestBrightness;
@@ -1120,9 +1175,10 @@ function setupIpc(): void {
   ipcMain.handle('bubob:widgets:site-remove', (_evt, id: string) => widgetData.removeSiteMonitor(id));
   ipcMain.handle('bubob:widgets:clock-add', (_evt, label: string, tz: string) => widgetData.addWorldClock(label, tz));
   ipcMain.handle('bubob:widgets:clock-remove', (_evt, id: string) => widgetData.removeWorldClock(id));
-  ipcMain.handle('bubob:widgets:photo-pick', async () => {
-    if (!mainWindow) return widgetData.getState();
-    const res = await dialog.showOpenDialog(mainWindow, {
+  ipcMain.handle('bubob:widgets:photo-pick', async (evt) => {
+    const parent = BrowserWindow.fromWebContents(evt.sender) ?? mainWindow;
+    if (!parent) return widgetData.getState();
+    const res = await dialog.showOpenDialog(parent, {
       title: 'Choose photo for Bubob Photos widget',
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
       properties: ['openFile'],
@@ -1386,6 +1442,7 @@ async function bootstrap(): Promise<void> {
     onStandbyToggle: (active) => setStandbyWindowActive(active),
     getSnapshot: () => buildSnapshot(),
     onAudioUpdated: (audio) => {
+      sendHud(diffAudioHud(latestAudio, audio));
       latestAudio = audio;
       pushSnapshotToUi();
     },
@@ -1407,6 +1464,7 @@ async function bootstrap(): Promise<void> {
       pushSnapshotToUi();
     },
     onBrightnessUpdated: (b) => {
+      sendHud(diffBrightnessHud(latestBrightness, b));
       latestBrightness = b;
       pushSnapshotToUi();
     },
@@ -1422,6 +1480,8 @@ async function bootstrap(): Promise<void> {
   mainWindow = createDynamicIslandWindow();
   tray = createTrayIcon();
   syncWidgetOverlayWindow();
+  const startSection = sectionFromArgv(process.argv);
+  if (startSection) openControlCenter(startSection);
 
   // Global shortcuts: Ask Bubob (Alt+Shift+B & legacy Alt+Shift+N) and Global Mic Mute (Ctrl+Alt+M)
   const openAskOverlay = () => {
@@ -1513,6 +1573,7 @@ async function bootstrap(): Promise<void> {
         winHelper.getTelemetry(),
         winHelper.getNowPlaying(),
       ]);
+      sendHud(diffBatteryHud(latestTelemetry, tel));
       latestTelemetry = tel;
       latestMedia = media;
       const lyrics = lyricsService.updateForMedia(media);
@@ -1525,12 +1586,10 @@ async function bootstrap(): Promise<void> {
         };
       }
       if (tickCount % 3 === 1) {
-        const [audio, procs, sysQuick] = await Promise.all([
-          winHelper.getAudioState(),
+        const [procs, sysQuick] = await Promise.all([
           winHelper.getTopProcesses(6),
           winHelper.getSystemQuickState(),
         ]);
-        latestAudio = audio;
         latestProcesses = procs;
         latestSystemQuick = { ...sysQuick, focusAssist: latestSystemQuick.focusAssist };
       }
@@ -1540,6 +1599,7 @@ async function bootstrap(): Promise<void> {
           winHelper.getAudioDevices(),
           winHelper.listWaveOutDevices(),
         ]);
+        sendHud(diffBrightnessHud(latestBrightness, bright));
         latestBrightness = bright;
         latestAudioDevices = devices;
         latestWaveOutDevices = waveOuts;
@@ -1554,6 +1614,27 @@ async function bootstrap(): Promise<void> {
       // Ignore transient poll errors
     }
   }, 1500);
+
+  // Polling Loop 3b: Master volume watcher for the notch HUD (every 700ms).
+  // Only a tiny `bubob:hud` event is sent on change; the full snapshot rides the 1.5s loop.
+  let audioPollInFlight = false;
+  let audioTick = 0;
+  setInterval(async () => {
+    if (audioPollInFlight) return;
+    audioPollInFlight = true;
+    try {
+      const audio = await winHelper.getAudioState();
+      sendHud(diffAudioHud(latestAudio, audio));
+      latestAudio = audio;
+      // keep phone mixer fresh at the old ~4.5s cadence
+      audioTick++;
+      if (audioTick % 6 === 0) apiServer.broadcast('audio', latestAudio);
+    } catch {
+      // win-helper busy
+    } finally {
+      audioPollInFlight = false;
+    }
+  }, 700);
 
   // Polling Loop 4: AI logs & Site Monitors (every 30s)
   setInterval(async () => {
@@ -1578,20 +1659,71 @@ async function bootstrap(): Promise<void> {
   }, 15 * 60 * 1000);
 }
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (!mainWindow.isVisible()) mainWindow.show();
-      mainWindow.focus();
-    }
+const CONTROL_SECTIONS: ControlSection[] = [
+  'overview', 'brief', 'widgets', 'clipboard', 'shelf', 'tools', 'phone', 'notch', 'settings',
+];
+
+/** `--control=notch` → open the Control Center on that section. */
+function sectionFromArgv(argv: string[]): ControlSection | undefined {
+  const raw = argv.find((a) => a.startsWith('--control='))?.slice('--control='.length);
+  return CONTROL_SECTIONS.find((s) => s === raw);
+}
+
+/**
+ * `--gallery=out.png`: render every notch state offscreen with mock data, save a PNG, quit.
+ * Never starts the API server or win-helper, so it is safe on any dev machine.
+ */
+async function renderDesignGallery(outFile: string): Promise<void> {
+  const pageH = 1000;
+  const win = new BrowserWindow({
+    width: 1240,
+    height: pageH,
+    show: false,
+    backgroundColor: '#0a0a0b',
+    webPreferences: {
+      offscreen: true,
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   });
-  app.whenReady().then(() => void bootstrap());
+  await new Promise<void>((resolve) => {
+    win.webContents.once('did-finish-load', () => resolve());
+    loadRendererUrl(win, 'gallery');
+  });
+  await new Promise((r) => setTimeout(r, 2500)); // let spring morphs settle
+  // Offscreen windows are clamped to the display height, so capture page by page.
+  const total: number = await win.webContents.executeJavaScript('document.documentElement.scrollHeight');
+  const base = path.resolve(outFile).replace(/\.png$/i, '');
+  for (let i = 0, y = 0; y < total; i++, y += pageH) {
+    await win.webContents.executeJavaScript(`window.scrollTo(0, ${y})`);
+    await new Promise((r) => setTimeout(r, 350));
+    const image = await win.webContents.capturePage();
+    fs.writeFileSync(`${base}-${i + 1}.png`, image.toPNG());
+  }
+  app.exit(0);
+}
+
+const galleryArg = process.argv.find((a) => a.startsWith('--gallery='));
+
+if (galleryArg) {
+  app.whenReady().then(() => void renderDesignGallery(galleryArg.slice('--gallery='.length)));
+} else {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  } else {
+    app.on('second-instance', (_evt, argv) => {
+      // Launching Bubob again = "show me the app": reveal the notch and open the Control Center.
+      if (mainWindow && !mainWindow.isVisible()) mainWindow.showInactive();
+      openControlCenter(sectionFromArgv(argv));
+    });
+    app.whenReady().then(() => void bootstrap());
+  }
 }
 
 app.on('before-quit', () => {
+  if (galleryArg) return;
   globalShortcut.unregisterAll();
   codingTracker?.flush();
   widgetData?.flush();

@@ -15,6 +15,65 @@ export type GlassPreset = 'liquid-glass' | 'acrylic' | 'obsidian';
 export type MediaProgressStyle = 'sleek' | 'segmented' | 'waveform' | 'pixel' | 'minimal';
 export type VisualizerStyle = 'rounded' | 'pixel' | 'wave';
 
+/**
+ * Droppy-style "Droplets": every notch capability can be switched off so the
+ * top widget stays as quiet as the owner wants. Advanced config lives in the
+ * tray Control Center, never inside the notch itself.
+ */
+export interface NotchModules {
+  hoverToExpand: boolean; // NotchPixel-style: resting the pointer opens the card
+  liveActivities: boolean; // media / agent / timer / call pills while collapsed
+  eyesFollowCursor: boolean; // Bubob's notch eyes glance toward the pointer
+  shelf: boolean; // drag-in file shelf inside the notch
+  clipboard: boolean; // recent clipboard strip inside the notch
+  glances: boolean; // coding / quota / pomodoro chips on the notch home card
+  hudVolume: boolean;
+  hudBrightness: boolean;
+  hudBattery: boolean;
+  hudMic: boolean;
+  upcomingEvents: boolean; // calendar/reminder heads-up a few minutes before
+}
+
+export const DEFAULT_NOTCH_MODULES: NotchModules = {
+  hoverToExpand: true,
+  liveActivities: true,
+  eyesFollowCursor: true,
+  shelf: true,
+  clipboard: true,
+  glances: true,
+  hudVolume: true,
+  hudBrightness: true,
+  hudBattery: true,
+  hudMic: true,
+  upcomingEvents: true,
+};
+
+export type HudKind = 'volume' | 'brightness' | 'battery' | 'mic';
+
+export interface HudEvent {
+  kind: HudKind;
+  value: number; // 0-100
+  muted?: boolean;
+  charging?: boolean;
+  at: number;
+}
+
+export interface RecordingState {
+  active: boolean;
+  startedAt: number | null;
+}
+
+export type ControlSection =
+  | 'overview'
+  | 'brief'
+  | 'widgets'
+  | 'clipboard'
+  | 'shelf'
+  | 'tools'
+  | 'phone'
+  | 'notch'
+  | 'settings';
+
 export interface ActiveWindowInfo {
   pid: number;
   processName: string;
@@ -537,6 +596,7 @@ export interface AppSettings {
   gameStripEnabled: boolean;
   useMascot: boolean;
   completionSound: boolean;
+  notchModules: NotchModules;
   islandOpacity: number;
   idleThresholdSec: number;
   weatherCity: string;
@@ -610,5 +670,7 @@ export interface HubSnapshot {
   gameStripEnabled: boolean;
   useMascot: boolean;
   completionSound: boolean;
+  notchModules: NotchModules;
+  recording: RecordingState;
   brand: BrandConfig;
 }

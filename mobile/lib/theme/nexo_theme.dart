@@ -28,6 +28,21 @@ class NexoColors {
   static const dangerMuted = Color(0x22EF4444);
   static const dangerBorder = Color(0x59EF4444);
   static const success = Color(0xFF22C55E);
+
+  /// Pure black "hardware" surface — Bubob's face lives on it (matches desktop notch).
+  static const notch = Color(0xFF000000);
+
+  /// Floating dock / sheets: near-black with a touch of warmth.
+  static const dock = Color(0xF2111113);
+}
+
+/// Time-of-day greeting used by the Pulse hero.
+String bubobGreeting(DateTime now) {
+  final h = now.hour;
+  if (h < 11) return 'Good morning';
+  if (h < 15) return 'Good afternoon';
+  if (h < 19) return 'Good evening';
+  return 'Good night';
 }
 
 class NexoText {

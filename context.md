@@ -52,10 +52,14 @@
 │   │       ├── widgetDataService.ts / notificationService.ts / monevBridgeService.ts
 │   │       ├── screenChatService.ts / shutdownTimer.ts / autoStartService.ts
 │   │       └── winHelperBridge.ts / storage.ts
+│   ├── shared/hud.ts                 # Pure HUD change detectors (volume / brightness / battery)
 │   ├── src/
-│   │   ├── main.tsx                  # Routes #overlay, #standby, and default Notch App
-│   │   ├── index.css                 # Optical smoked-glass system + 60fps spring motion keyframes
-│   │   ├── App.tsx                   # Icon-first Dynamic Island / Notch shell
+│   │   ├── main.tsx                  # Routes #overlay, #standby, #control[/section], #gallery, default Notch
+│   │   ├── index.css                 # Notch materials, face motion, Control Center tokens, reduced-motion
+│   │   ├── App.tsx                   # Notch state machine: sleep/idle/activity/HUD/banner/expanded/game
+│   │   ├── notch/                    # NotchFace (Bubob's eyes), activity.ts (priority + moods), NotchViews
+│   │   ├── control/                  # Tray Control Center: ControlCenterApp, Overview, NotchSection, ui kit
+│   │   ├── dev/DesignGallery.tsx     # Every notch state with mock data (`electron . --gallery=out.png`)
 │   │   └── components/               # BubobAvatar, BrandLogo, StandbyLockScreenApp, DesktopOverlayApp,
 │   │                                 # MediaCard, CodingCard, AiTokenCard, AgentLiveCard, PomodoroBar,
 │   │                                 # MeetingsPanel, WidgetsPanel, ClipboardPanel, ShelfPanel, ToolsPanel,
@@ -76,9 +80,10 @@
 │   │   ├── theme/nexo_theme.dart     # Unified Optical Smoked Glass palette + BubobGlassSurface
 │   │   ├── models/hub_models.dart    # HubSnapshot & all sub-models
 │   │   ├── services/                 # remote_controller.dart, phone_mic_service.dart
-│   │   ├── screens/                  # home_shell, pairing_screen, dashboard_tab, controls_tab,
-│   │   │                             # input_screen_tab, drop_tab, shortcuts_tab
-│   │   └── widgets/                  # motion_logo, now_playing_strip, brief_recorder_view
+│   │   ├── screens/                  # home_shell (notch header + floating dock), pairing_screen,
+│   │   │                             # dashboard_tab (Pulse hero), controls_tab, input_screen_tab, drop_tab, shortcuts_tab
+│   │   └── widgets/                  # bubob_face (eyes + BubobNotchPill + moodForHub), motion_logo,
+│   │                                 # now_playing_strip, brief_recorder_view
 │   └── test/widget_test.dart
 ├── Start-Bubob.vbs                   # Silent desktop launcher (for owner's main PC)
 └── package.json                      # Root scripts
@@ -98,6 +103,13 @@
 - **Icon-First Desktop UI:** Keep the Desktop Notch dock icon-only (with tooltips), avoid verbose filler text/subtitles, and prefer icon + tabular monospace figures (`font-mono-num`).
 - **Keep All Motions Smooth (60fps):** Preserve `.glass-shell` spring morph transitions (`width`, `max-height`, `border-radius`, `transform` with `cubic-bezier(0.22, 1, 0.36, 1)`), `.notch-ear` transitions, `.panel-enter` tab glides, `BubobAvatar` organic float/blink/music-bob/dizzy/morph-pop, and `BrandLogo` orbital rotation.
 
+### 3a. Notch = Bubob's Face (Droppy / NotchPixel-inspired)
+- **The notch is minimal and cute.** Pure-black `obsidian` pill (default) hanging from the top edge with concave ears; Bubob's two pill eyes live on it (`NotchFace`) — they blink on a random rhythm, glance toward the cursor anywhere on screen (`bubob:cursor:offset`), and morph per mood (neutral, happy, focused, curious, wink, in_love, dizzy, sleepy, alert).
+- **States** (`App.tsx`): `sleep` (auto-retract = Bubob falls asleep) → `idle` → `activity` (ears beside the eyes: music, agent, timer, call, recording, event, shutdown) → `hud` (volume / brightness / battery / mic, 1.7s) → `banner` (approval, file, screenshot, reminder) → `expanded` (hover-dwell or click: Home / Shelf / Clipboard / Ask). Height morphs to the *measured* content height.
+- **Advanced stuff never lives in the notch.** Settings, pairing, tools, widgets, briefs, clipboard history, AI stats → **tray Control Center** (`#control`, left-click tray icon, or the gear in the open notch). Right-click tray = quick menu.
+- **Modules ("Droplets")**: `AppSettings.notchModules` lets the owner switch off hover-to-open, live activities, eye tracking, upcoming events, shelf, clipboard strip, glances, and each HUD. Edit in Control Center → Notch.
+- **Mobile mirrors it:** `BubobFace` / `BubobNotchPill` (Flutter `CustomPainter`), black hero card on Pulse, floating pill dock.
+
 ---
 
 ## 4. Technical Gotchas & Guardrails
@@ -110,6 +122,9 @@
 6. **Dart 3.11+ Lint (`use_null_aware_elements`):** Use `'key': ?value` in map literals instead of `if (value != null) 'key': value`.
 7. **Mobile Trackpad:** Keep Trackpad (`Pad` mode in `InputScreenTab`) 100% non-scrollable so cursor dragging never triggers a parent scroll view.
 8. **Windows Lock Screen Security Boundary:** Never attempt to bypass `Winlogon` authentication or store plaintext Windows passwords. Use Bubob Standby Display (`#standby`) for custom ambient UI and sanctioned remote services (Chrome Remote Desktop / Moonlight+Sunshine) for OS unlock.
+9. **`ELECTRON_RUN_AS_NODE`:** VS Code / Claude Code terminals set it, which makes `electron .` run as plain Node (`app` is undefined). Clear it first: `Remove-Item Env:ELECTRON_RUN_AS_NODE; .\node_modules\electron\dist\electron.exe .`
+10. **Design review without win-helper:** `electron . --gallery=C:\path\gallery.png` renders every notch state offscreen with mock data (no API server, no firewall prompt) into `gallery-1.png`, `gallery-2.png`, … `electron . --control=notch` opens the Control Center on a section.
+11. **Screen recording** runs in the notch renderer (MediaRecorder). Other windows toggle it via `bubob:recording:toggle`; state comes back in `snapshot.recording`.
 
 ---
 

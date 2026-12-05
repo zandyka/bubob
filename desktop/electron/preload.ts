@@ -4,7 +4,9 @@ import {
   CalendarEventItem,
   ClipboardState,
   ColorPickResult,
+  ControlSection,
   HubSnapshot,
+  HudEvent,
   LiveAgentSession,
   MeetingNote,
   MicState,
@@ -14,6 +16,7 @@ import {
   PendingApprovalItem,
   PomodoroPhase,
   PowerAction,
+  RecordingState,
   ReminderItem,
   SyncedScreenshotItem,
   TransferFileItem,
@@ -134,6 +137,16 @@ export interface BubobDesktopApi {
   snapToTopCenter: () => Promise<void>;
   startWindowDrag: (deltaX: number, deltaY: number) => void;
   quitApp: () => void;
+  getCursorOffset: () => Promise<{ dx: number; dy: number }>;
+  // Tray Control Center
+  openControlCenter: (section?: ControlSection) => Promise<void>;
+  onControlNavigate: (callback: (section: ControlSection) => void) => () => void;
+  // Screen recording relay (notch renderer owns the MediaRecorder)
+  toggleRecording: () => Promise<void>;
+  reportRecordingState: (state: RecordingState) => void;
+  onRecordingCommand: (callback: (command: 'start' | 'stop') => void) => () => void;
+  // Notch HUD (volume / brightness / battery / mic)
+  onHud: (callback: (event: HudEvent) => void) => () => void;
   onSnapshot: (callback: (snapshot: HubSnapshot) => void) => () => void;
   onIncomingFile: (callback: (file: TransferFileItem) => void) => () => void;
   onAgentCompleted: (callback: (session: LiveAgentSession) => void) => () => void;
@@ -230,6 +243,25 @@ const api: BubobDesktopApi = {
   snapToTopCenter: () => ipcRenderer.invoke('bubob:window:snap-top-center'),
   startWindowDrag: (dx, dy) => ipcRenderer.send('bubob:window:drag-by', dx, dy),
   quitApp: () => ipcRenderer.send('bubob:app:quit'),
+  getCursorOffset: () => ipcRenderer.invoke('bubob:cursor:offset'),
+  openControlCenter: (section) => ipcRenderer.invoke('bubob:control:open', section),
+  onControlNavigate: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, section: ControlSection) => callback(section);
+    ipcRenderer.on('bubob:control:navigate', listener);
+    return () => ipcRenderer.removeListener('bubob:control:navigate', listener);
+  },
+  toggleRecording: () => ipcRenderer.invoke('bubob:recording:toggle'),
+  reportRecordingState: (state) => ipcRenderer.send('bubob:recording:state', state),
+  onRecordingCommand: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, command: 'start' | 'stop') => callback(command);
+    ipcRenderer.on('bubob:recording:command', listener);
+    return () => ipcRenderer.removeListener('bubob:recording:command', listener);
+  },
+  onHud: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, event: HudEvent) => callback(event);
+    ipcRenderer.on('bubob:hud', listener);
+    return () => ipcRenderer.removeListener('bubob:hud', listener);
+  },
   onSnapshot: (callback) => {
     const listener = (_evt: Electron.IpcRendererEvent, snap: HubSnapshot) => callback(snap);
     ipcRenderer.on('bubob:snapshot', listener);

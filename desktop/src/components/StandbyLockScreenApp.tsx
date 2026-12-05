@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { HubSnapshot } from '../../shared/types';
 import { formatDuration } from '../utils/format';
+import { NotchFace } from '../notch/NotchFace';
 import { BubobAvatar, CompanionMood } from './BubobAvatar';
 
 /**
@@ -118,23 +119,36 @@ export const StandbyLockScreenApp: React.FC = () => {
       {/* Center Hero: Giant Clock + Animated Bubob Avatar */}
       <main className="relative z-10 flex flex-col items-center justify-center gap-6 my-auto">
         <div className="flex flex-col items-center gap-4">
-          <BubobAvatar
-            mood={liveMood}
-            size={88}
-            active={Boolean(workingAgent) || isPlaying || snap.coding.isCodingNow}
-            playingMusic={isPlaying}
-            speakingLevel={snap.voiceIntercom.active ? Math.max(0.25, snap.voiceIntercom.level) : 0}
-            useMascot={snap.useMascot}
-            customLogoUrl={snap.brand.customLogoUrl}
-            onPoke={() => {
-              setPokeMood('wink');
-              window.setTimeout(() => setPokeMood(null), 1600);
-            }}
-          />
+          {snap.useMascot ? (
+            // Same face as the notch, scaled up: a black pill with Bubob's eyes
+            <div
+              onClick={() => {
+                setPokeMood('wink');
+                window.setTimeout(() => setPokeMood(null), 1600);
+              }}
+              className="w-[248px] h-[96px] rounded-[48px] bg-black ring-1 ring-inset ring-white/[0.07] flex items-center justify-center cursor-pointer shadow-[0_40px_90px_-30px_rgba(0,0,0,0.95)] active:scale-[0.97] transition-transform duration-200"
+            >
+              <NotchFace
+                mood={liveMood}
+                width={150}
+                bobbing={isPlaying && liveMood === 'in_love'}
+                speakingLevel={snap.voiceIntercom.active ? Math.max(0.25, snap.voiceIntercom.level) : 0}
+              />
+            </div>
+          ) : (
+            <BubobAvatar
+              mood={liveMood}
+              size={88}
+              active={Boolean(workingAgent) || isPlaying || snap.coding.isCodingNow}
+              playingMusic={isPlaying}
+              useMascot={false}
+              customLogoUrl={snap.brand.customLogoUrl}
+            />
+          )}
 
           <div className="text-center">
-            <div className="text-[88px] leading-none font-medium tracking-tight font-mono-num text-zinc-100">
-              {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            <div className="font-display text-[112px] leading-none font-light tracking-[-0.045em] text-zinc-50 [font-variant-numeric:tabular-nums]">
+              {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
             </div>
             <div className="mt-2 text-sm text-zinc-400">
               {now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mic, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import type { PairedDevice, PairingInfo, VoiceIntercomState } from '../../shared/types';
+import { Group, Row, ghostBtn } from '../control/ui';
 
 interface PairingPanelProps {
   connectedPhones: number;
@@ -16,10 +17,7 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voi
     if (!window.bubob) return;
     setLoading(true);
     try {
-      const [pairInfo, devList] = await Promise.all([
-        window.bubob.getPairingInfo(),
-        window.bubob.getPairedDevices(),
-      ]);
+      const [pairInfo, devList] = await Promise.all([window.bubob.getPairingInfo(), window.bubob.getPairedDevices()]);
       setInfo(pairInfo);
       setDevices(devList);
     } finally {
@@ -38,91 +36,100 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voi
   };
 
   return (
-    <div className="divide-y divide-white/8">
-      <div className="py-3 text-center">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-medium text-zinc-200">Pair Bubob Deck (Android)</span>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="p-1 rounded-md border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300"
-            title="Refresh QR & PIN"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.6} />
-          </button>
-        </div>
-
+    <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 items-start">
+      <div className="rounded-3xl bg-white/[0.028] ring-1 ring-inset ring-white/[0.06] p-6 flex flex-col items-center">
         {info ? (
           <>
-            <div className="mx-auto w-40 h-40 rounded-xl bg-white border border-white/20 p-2 flex items-center justify-center shadow-sm">
-              <img src={info.qrDataUrl} alt="Pairing QR" className="w-full h-full object-contain" />
+            <div className="w-[220px] h-[220px] rounded-2xl bg-white p-3">
+              <img src={info.qrDataUrl} alt="Pairing QR code" className="w-full h-full object-contain" />
             </div>
-
-            <div className="mt-3 flex items-center justify-center gap-2.5">
-              <span className="text-xs text-zinc-400">PIN</span>
-              <span className="rounded-lg bg-white/5 border border-white/12 px-3 py-1 text-base font-medium tracking-[0.24em] text-zinc-100 font-mono-num">
-                {info.pin}
-              </span>
-            </div>
-
-            <div className="mt-2 text-xs text-zinc-400 font-mono-num">
+            <div className="mt-5 text-[12px] text-zinc-500">PIN</div>
+            <div className="mt-1 font-mono-num text-[30px] leading-none tracking-[0.18em] text-zinc-50">{info.pin}</div>
+            <div className="mt-3 text-[12px] font-mono-num text-zinc-500">
               {info.host}:{info.port}
-              {info.allHosts.length > 1 && (
-                <div className="text-[10px] text-zinc-500 mt-0.5">
-                  alt {info.allHosts.slice(1).join(', ')}
-                </div>
-              )}
             </div>
           </>
         ) : (
-          <div className="py-10 text-xs text-zinc-500">Generating QR code...</div>
+          <div className="h-[290px] flex items-center text-[13px] text-zinc-500">Generating code…</div>
         )}
+        <button type="button" onClick={() => void load()} className={`${ghostBtn} mt-5 inline-flex items-center gap-2`}>
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.6} />
+          New code
+        </button>
       </div>
 
-      {/* Live Phone Mic Status */}
-      <div className="py-2.5 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2">
-          <Mic className={`w-3.5 h-3.5 ${voiceIntercom.active ? 'text-red-400' : 'text-zinc-500'}`} strokeWidth={1.6} />
-          <span className="text-zinc-300">Phone voice intercom</span>
-        </div>
-        <span className="font-mono-num text-[11px] text-zinc-400">
-          {voiceIntercom.active ? `Live (${voiceIntercom.speakerName})` : 'Ready on LAN'}
-        </span>
-      </div>
+      <div className="space-y-8">
+        <Group title="How to pair">
+          {[
+            'Open Bubob Deck on your Android phone.',
+            'Make sure the phone is on the same Wi-Fi as this PC.',
+            'Scan the code, or type the PIN and address shown here.',
+          ].map((step, i) => (
+            <div key={step} className="px-4 py-3 flex items-center gap-3">
+              <span className="w-6 h-6 rounded-full bg-white/[0.07] text-[12px] font-mono-num text-zinc-300 flex items-center justify-center shrink-0">
+                {i + 1}
+              </span>
+              <span className="text-[13px] text-zinc-200">{step}</span>
+            </div>
+          ))}
+          {info && info.allHosts.length > 1 && (
+            <Row title="Other addresses" desc="Try these if the phone can't reach the first one.">
+              <span className="text-[12px] font-mono-num text-zinc-400">{info.allHosts.slice(1).join(' · ')}</span>
+            </Row>
+          )}
+        </Group>
 
-      <div className="py-3">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-zinc-400">Paired devices ({devices.length})</span>
-          <span className="text-[11px] font-mono-num text-orange-400">{connectedPhones} connected</span>
-        </div>
-
-        {devices.length === 0 ? (
-          <p className="text-xs text-zinc-500 py-1">
-            Scan the QR code from the Bubob Android app on the same Wi-Fi.
-          </p>
-        ) : (
-          <div className="space-y-1.5 max-h-28 overflow-y-auto island-scroll">
-            {devices.map((dev) => (
-              <div
-                key={dev.id}
-                className="glass-card rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Smartphone className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.6} />
-                  <span className="text-zinc-200 truncate">{dev.name}</span>
+        <Group
+          title="Paired phones"
+          aside={
+            <span className="inline-flex items-center gap-1.5 text-[12px] text-zinc-500">
+              <span className={`w-1.5 h-1.5 rounded-full ${connectedPhones > 0 ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
+              {connectedPhones} online
+            </span>
+          }
+        >
+          {devices.length === 0 ? (
+            <div className="px-4 py-5 text-[13px] text-zinc-500">No phones yet.</div>
+          ) : (
+            devices.map((dev) => (
+              <div key={dev.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-white/[0.06] flex items-center justify-center shrink-0">
+                    <Smartphone className="w-4 h-4 text-zinc-300" strokeWidth={1.6} />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] text-zinc-100 truncate">{dev.name}</div>
+                    <div className="text-[11.5px] font-mono-num text-zinc-500">
+                      last seen {new Date(dev.lastSeenAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                    </div>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleRevoke(dev.id)}
-                  className="p-1 rounded hover:bg-red-500/15 text-zinc-500 hover:text-red-400 transition-colors"
                   title="Revoke access"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-white/[0.06] transition-colors"
                 >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  <Trash2 className="w-4 h-4" strokeWidth={1.6} />
                 </button>
               </div>
-            ))}
-          </div>
-        )}
+            ))
+          )}
+        </Group>
+
+        <Group title="Phone microphone">
+          <Row
+            title={voiceIntercom.active ? `Live from ${voiceIntercom.speakerName}` : 'Ready'}
+            desc="Talk through your phone and hear it on this PC."
+          >
+            <Mic className={`w-4 h-4 ${voiceIntercom.active ? 'text-red-400' : 'text-zinc-600'}`} strokeWidth={1.6} />
+            {voiceIntercom.active && (
+              <button type="button" className={ghostBtn} onClick={() => void window.bubob?.stopVoiceIntercom()}>
+                Stop
+              </button>
+            )}
+          </Row>
+        </Group>
       </div>
     </div>
   );

@@ -1,14 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ImagePlus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
-import type {
-  AppSettings,
-  GlassPreset,
-  IslandShape,
-  MediaProgressStyle,
-  QuickShortcut,
-  VisionProvider,
-  VisualizerStyle,
-} from '../../shared/types';
+import { Check, ImagePlus, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import type { AppSettings, QuickShortcut, VisionProvider } from '../../shared/types';
+import { Group, Row, Switch, ghostBtn, inputCls, primaryBtn } from '../control/ui';
 import { BubobAvatar } from './BubobAvatar';
 
 interface SettingsPanelProps {
@@ -22,10 +15,15 @@ const DEFAULT_MODEL_BY_PROVIDER: Record<VisionProvider, string> = {
   anthropic: 'claude-sonnet-4-20250514',
 };
 
+/**
+ * Integrations, identity, AI and phone-shell settings. Notch appearance and
+ * modules live in the Control Center's "Notch" section.
+ */
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const [claudeHookInstalled, setClaudeHookInstalled] = useState(false);
+  const [overlayOn, setOverlayOn] = useState(false);
   const [newShortcutName, setNewShortcutName] = useState('');
   const [newShortcutTarget, setNewShortcutTarget] = useState('');
   const [newShortcutKind, setNewShortcutKind] = useState<QuickShortcut['kind']>('command');
@@ -33,12 +31,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
   useEffect(() => {
     void window.bubob?.getSettings().then(setSettings);
     void window.bubob?.getClaudeHookInstalled().then(setClaudeHookInstalled);
+    void window.bubob?.getSnapshot().then((s) => setOverlayOn(s.widgets.overlayEnabled));
   }, []);
 
-  const persist = async (next: AppSettings) => {
-    setSettings(next);
+  const persist = async (partial: Partial<AppSettings>) => {
+    if (!settings) return;
+    setSettings({ ...settings, ...partial });
     if (!window.bubob) return;
-    const updated = await window.bubob.updateSettings(next);
+    const updated = await window.bubob.updateSettings(partial);
     setSettings(updated);
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1200);
@@ -51,11 +51,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
-      void persist({
-        ...settings,
-        useMascot: false,
-        brand: { ...settings.brand, customLogoUrl: dataUrl },
-      });
+      void persist({ useMascot: false, brand: { ...settings.brand, customLogoUrl: dataUrl } });
     };
     reader.readAsDataURL(file);
   };
@@ -71,7 +67,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
     };
     setNewShortcutName('');
     setNewShortcutTarget('');
-    void persist({ ...settings, shortcuts: [...settings.shortcuts, item] });
+    void persist({ shortcuts: [...settings.shortcuts, item] });
   };
 
   const handleToggleClaudeHook = async () => {
@@ -81,159 +77,38 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
   };
 
   if (!settings) {
-    return <div className="py-8 text-center text-xs text-zinc-500">Loading settings...</div>;
+    return <div className="py-16 text-center text-[13px] text-zinc-500">Loading…</div>;
   }
 
+  const blurSave = () => void persist(settings);
+
   return (
-    <div className="divide-y divide-white/8 text-xs">
-      {/* Notch Shape & Glassmorph Surface */}
-      <div className="py-3 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="font-medium text-zinc-300">Notch & glass surface</span>
-          {savedFlash && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-mono-num">
-              <Check className="w-3 h-3" /> saved
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <div className="text-[11px] text-zinc-400 mb-1">Shell shape</div>
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/30 p-0.5">
-              {(['notch', 'island'] as IslandShape[]).map((shape) => (
-                <button
-                  key={shape}
-                  type="button"
-                  onClick={() => void persist({ ...settings, islandShape: shape })}
-                  className={`py-1 rounded-md capitalize transition-colors ${
-                    settings.islandShape === shape
-                      ? 'bg-zinc-100 text-zinc-950 font-medium'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {shape}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[11px] text-zinc-400 mb-1">Glass material</div>
-            <select
-              value={settings.glassPreset}
-              onChange={(e) => void persist({ ...settings, glassPreset: e.target.value as GlassPreset })}
-              className="w-full glass-input rounded-lg px-2 py-1 text-xs"
-            >
-              <option value="liquid-glass" className="bg-zinc-950">Liquid Glass</option>
-              <option value="acrylic" className="bg-zinc-950">Frosted Acrylic</option>
-              <option value="obsidian" className="bg-zinc-950">Smoked Obsidian</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <div className="text-[11px] text-zinc-400 mb-1">Progress bar style</div>
-            <select
-              value={settings.mediaProgressStyle}
-              onChange={(e) =>
-                void persist({ ...settings, mediaProgressStyle: e.target.value as MediaProgressStyle })
-              }
-              className="w-full glass-input rounded-lg px-2 py-1 text-xs"
-            >
-              <option value="sleek" className="bg-zinc-950">Sleek</option>
-              <option value="segmented" className="bg-zinc-950">Segmented</option>
-              <option value="waveform" className="bg-zinc-950">Waveform</option>
-              <option value="pixel" className="bg-zinc-950">Pixel</option>
-              <option value="minimal" className="bg-zinc-950">Minimal</option>
-            </select>
-          </div>
-
-          <div>
-            <div className="text-[11px] text-zinc-400 mb-1">Visualizer style</div>
-            <select
-              value={settings.visualizerStyle}
-              onChange={(e) =>
-                void persist({ ...settings, visualizerStyle: e.target.value as VisualizerStyle })
-              }
-              className="w-full glass-input rounded-lg px-2 py-1 text-xs"
-            >
-              <option value="rounded" className="bg-zinc-950">Rounded</option>
-              <option value="pixel" className="bg-zinc-950">Pixel</option>
-              <option value="wave" className="bg-zinc-950">Wave</option>
-            </select>
-          </div>
-        </div>
-
-        {[
-          { key: 'autoRetract' as const, title: 'Auto-retract to top edge', desc: 'Shrinks cleanly when idle' },
-          { key: 'hiddenUntilHover' as const, title: 'Hidden until hover', desc: 'Invisible bezel strip until pointer dwells' },
-          { key: 'albumTint' as const, title: 'Album-color glass tint', desc: 'Subtle color wash from active track cover' },
-          { key: 'showLyrics' as const, title: 'Synced lyrics (LRCLIB)', desc: 'Live timestamped lyrics under now playing' },
-          { key: 'gameStripEnabled' as const, title: 'Game Strip over fullscreen', desc: 'Compact CPU/RAM/Net HUD over borderless games' },
-          { key: 'useMascot' as const, title: 'Interactive Bubob avatar', desc: 'TwoCode-style moods & poke reactions' },
-          { key: 'completionSound' as const, title: 'AI completion chime', desc: 'Soft audio cue when an agent finishes' },
-          { key: 'autoStart' as const, title: 'Start with Windows', desc: 'Auto-launch silently at boot' },
-        ].map((row) => (
-          <label key={row.key} className="flex items-center justify-between cursor-pointer gap-3">
-            <div>
-              <div className="text-zinc-200">{row.title}</div>
-              <div className="text-[11px] text-zinc-500">{row.desc}</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={settings[row.key]}
-              onChange={(e) => void persist({ ...settings, [row.key]: e.target.checked })}
-              className="accent-orange-500 w-3.5 h-3.5"
-            />
-          </label>
-        ))}
-
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <span className="text-zinc-300">Hover dwell delay</span>
-          <div className="flex items-center gap-2">
-            <input
-              type="range"
-              min={0}
-              max={500}
-              step={40}
-              value={settings.dwellHoverMs}
-              onChange={(e) => void persist({ ...settings, dwellHoverMs: Number(e.target.value) })}
-              className="w-24 accent-orange-500"
-            />
-            <span className="font-mono-num text-[11px] text-zinc-400 w-10 text-right">
-              {settings.dwellHoverMs}ms
-            </span>
-          </div>
-        </div>
+    <div className="space-y-8">
+      <div className="h-4 -mt-4 flex justify-end">
+        {savedFlash && (
+          <span className="inline-flex items-center gap-1 text-[12px] text-emerald-400">
+            <Check className="w-3.5 h-3.5" strokeWidth={2} /> Saved
+          </span>
+        )}
       </div>
 
-      {/* Identity & Avatar */}
-      <div className="py-3 space-y-2.5">
-        <div className="font-medium text-zinc-300">Identity & logo</div>
-        <div className="flex items-center gap-3">
-          <BubobAvatar
-            mood="happy"
-            size={34}
-            active
-            useMascot={settings.useMascot}
-            customLogoUrl={settings.brand.customLogoUrl}
-          />
-          <div className="flex-1 space-y-1.5">
+      <Group title="Identity">
+        <div className="px-4 py-4 flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-black ring-1 ring-inset ring-white/[0.08] flex items-center justify-center shrink-0">
+            <BubobAvatar mood="happy" size={36} active useMascot={settings.useMascot} customLogoUrl={settings.brand.customLogoUrl} />
+          </div>
+          <div className="flex-1 space-y-2">
             <input
               value={settings.brand.appName}
-              onChange={(e) =>
-                setSettings({ ...settings, brand: { ...settings.brand, appName: e.target.value } })
-              }
-              onBlur={() => void persist(settings)}
+              onChange={(e) => setSettings({ ...settings, brand: { ...settings.brand, appName: e.target.value } })}
+              onBlur={blurSave}
               placeholder="Widget name"
-              className="w-full glass-input rounded-lg px-2.5 py-1 text-xs"
+              className={inputCls}
             />
-            <div className="flex items-center gap-1.5">
-              <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 px-2.5 py-1 text-[11px] text-zinc-200">
-                <ImagePlus className="w-3 h-3" strokeWidth={1.6} />
-                <span>Upload logo</span>
+            <div className="flex items-center gap-2">
+              <label className={`${ghostBtn} cursor-pointer inline-flex items-center gap-2`}>
+                <ImagePlus className="w-4 h-4" strokeWidth={1.6} />
+                Upload logo
                 <input
                   type="file"
                   accept="image/svg+xml,image/png,image/webp,image/gif,image/jpeg"
@@ -244,208 +119,192 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
               {settings.brand.customLogoUrl && (
                 <button
                   type="button"
-                  onClick={() =>
-                    void persist({ ...settings, brand: { ...settings.brand, customLogoUrl: null } })
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-zinc-400"
+                  className={ghostBtn}
+                  onClick={() => void persist({ useMascot: true, brand: { ...settings.brand, customLogoUrl: null } })}
                 >
-                  <X className="w-3 h-3" /> Reset
+                  Use Bubob again
                 </button>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </Group>
 
-      {/* Calendar ICS & Weather City */}
-      <div className="py-3 space-y-2">
-        <div className="font-medium text-zinc-300">Calendar ICS & Weather</div>
-        <input
-          value={settings.weatherCity}
-          onChange={(e) => setSettings({ ...settings, weatherCity: e.target.value })}
-          onBlur={() => void persist(settings)}
-          placeholder="Weather city (e.g. Jakarta)"
-          className="w-full glass-input rounded-lg px-2.5 py-1 text-xs"
-        />
-        <input
-          value={settings.calendarIcsUrl}
-          onChange={(e) => setSettings({ ...settings, calendarIcsUrl: e.target.value })}
-          onBlur={() => void persist(settings)}
-          placeholder="Optional public .ics calendar URL"
-          className="w-full glass-input rounded-lg px-2.5 py-1 text-xs font-mono-num"
-        />
-      </div>
-
-      {/* Ask Screen Vision AI */}
-      <div className="py-3 space-y-2">
-        <div className="font-medium text-zinc-300">Ask Bubob Vision AI (Alt+Shift+B)</div>
-        <div className="grid grid-cols-2 gap-1.5">
-          <select
-            value={settings.visionProvider}
-            onChange={(e) => {
-              const p = e.target.value as VisionProvider;
-              void persist({ ...settings, visionProvider: p, visionModel: DEFAULT_MODEL_BY_PROVIDER[p] });
-            }}
-            className="glass-input rounded-lg px-2 py-1 text-xs"
-          >
-            <option value="gemini" className="bg-zinc-950">Google Gemini</option>
-            <option value="openrouter" className="bg-zinc-950">OpenRouter</option>
-            <option value="openai" className="bg-zinc-950">OpenAI</option>
-            <option value="anthropic" className="bg-zinc-950">Anthropic</option>
-          </select>
+      <Group title="Weather and calendar">
+        <Row title="Weather city" stack>
           <input
-            value={settings.visionModel}
-            onChange={(e) => setSettings({ ...settings, visionModel: e.target.value })}
-            onBlur={() => void persist(settings)}
-            placeholder="Model"
-            className="glass-input rounded-lg px-2 py-1 text-xs font-mono-num"
+            value={settings.weatherCity}
+            onChange={(e) => setSettings({ ...settings, weatherCity: e.target.value })}
+            onBlur={blurSave}
+            placeholder="Jakarta"
+            className={inputCls}
           />
-        </div>
-        <input
-          type="password"
-          value={settings.visionApiKey}
-          onChange={(e) => setSettings({ ...settings, visionApiKey: e.target.value })}
-          onBlur={() => void persist(settings)}
-          placeholder="Vision API key"
-          className="w-full glass-input rounded-lg px-2.5 py-1 text-xs font-mono-num"
-        />
-      </div>
+        </Row>
+        <Row title="Calendar feed" desc="Any public .ics link. Events show as heads-ups in the notch." stack>
+          <input
+            value={settings.calendarIcsUrl}
+            onChange={(e) => setSettings({ ...settings, calendarIcsUrl: e.target.value })}
+            onBlur={blurSave}
+            placeholder="https://calendar.example.com/basic.ics"
+            className={`${inputCls} font-mono-num`}
+          />
+        </Row>
+      </Group>
 
-      {/* In-Island Claude Code Approvals + Loopback API info */}
-      <div className="py-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="font-medium text-zinc-300">AI Approvals & Local API</span>
-          <span className="text-[10px] font-mono-num text-zinc-500">
-            {claudeHookInstalled ? 'hook active' : 'not installed'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => void handleToggleClaudeHook()}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
-              claudeHookInstalled
-                ? 'border border-red-400/35 bg-red-500/15 text-red-200'
-                : 'bg-zinc-100 hover:bg-white text-zinc-950'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{claudeHookInstalled ? 'Remove Claude hook' : 'Install Claude hook'}</span>
-          </button>
+      <Group title="Ask Bubob">
+        <Row title="Vision model" desc="Answers questions about your screen (Alt+Shift+B)." stack>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={settings.visionProvider}
+              onChange={(e) => {
+                const p = e.target.value as VisionProvider;
+                void persist({ visionProvider: p, visionModel: DEFAULT_MODEL_BY_PROVIDER[p] });
+              }}
+              className={inputCls}
+            >
+              <option value="gemini" className="bg-zinc-950">Google Gemini</option>
+              <option value="openrouter" className="bg-zinc-950">OpenRouter</option>
+              <option value="openai" className="bg-zinc-950">OpenAI</option>
+              <option value="anthropic" className="bg-zinc-950">Anthropic</option>
+            </select>
+            <input
+              value={settings.visionModel}
+              onChange={(e) => setSettings({ ...settings, visionModel: e.target.value })}
+              onBlur={blurSave}
+              placeholder="Model"
+              className={`${inputCls} font-mono-num`}
+            />
+          </div>
+          <input
+            type="password"
+            value={settings.visionApiKey}
+            onChange={(e) => setSettings({ ...settings, visionApiKey: e.target.value })}
+            onBlur={blurSave}
+            placeholder="API key"
+            className={`${inputCls} font-mono-num mt-2`}
+          />
+        </Row>
+      </Group>
+
+      <Group title="AI agents">
+        <Row
+          title="Claude Code approvals"
+          desc={claudeHookInstalled ? 'Hook installed — tool requests appear in the notch.' : 'Approve tool calls from the notch or your phone.'}
+        >
           <button
             type="button"
             onClick={() => void window.bubob?.simulateApproval()}
-            className="rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 px-2.5 py-1.5 text-[11px] text-zinc-200"
+            className={ghostBtn}
           >
             Test
           </button>
-        </div>
-        <div className="rounded-lg bg-black/30 border border-white/8 px-2.5 py-1.5 text-[10px] font-mono-num text-zinc-400">
-          Loopback API: http://127.0.0.1:{settings.serverPort}/notify · /tile
-        </div>
-      </div>
-
-      {/* AI Log Parsers */}
-      <div className="py-3 space-y-2">
-        <div className="font-medium text-zinc-300">AI token sources</div>
+          <button
+            type="button"
+            onClick={() => void handleToggleClaudeHook()}
+            className={`${claudeHookInstalled ? ghostBtn : primaryBtn} inline-flex items-center gap-2`}
+          >
+            <ShieldCheck className="w-4 h-4" strokeWidth={1.6} />
+            {claudeHookInstalled ? 'Remove hook' : 'Install hook'}
+          </button>
+        </Row>
         {[
-          { key: 'enableAntigravityParser' as const, label: 'Antigravity transcripts (est.)' },
+          { key: 'enableAntigravityParser' as const, label: 'Antigravity transcripts', desc: 'Estimated tokens and 5-hour quota.' },
           { key: 'enableGeminiCliParser' as const, label: 'Gemini CLI sessions' },
           { key: 'enableClaudeCodeParser' as const, label: 'Claude Code logs' },
         ].map((item) => (
-          <label key={item.key} className="flex items-center justify-between cursor-pointer py-0.5">
-            <span className="text-zinc-300">{item.label}</span>
-            <input
-              type="checkbox"
-              checked={settings[item.key]}
-              onChange={(e) => void persist({ ...settings, [item.key]: e.target.checked })}
-              className="accent-orange-500 w-3.5 h-3.5"
-            />
-          </label>
+          <Row key={item.key} title={item.label} desc={item.desc}>
+            <Switch label={item.label} on={settings[item.key]} onChange={(v) => void persist({ [item.key]: v } as Partial<AppSettings>)} />
+          </Row>
         ))}
-        <input
-          type="password"
-          value={settings.openRouterApiKey}
-          onChange={(e) => setSettings({ ...settings, openRouterApiKey: e.target.value })}
-          onBlur={() => void persist(settings)}
-          placeholder="OpenRouter API key (sk-or-v1-...)"
-          className="w-full glass-input rounded-lg px-2.5 py-1 text-xs font-mono-num"
-        />
-      </div>
-
-      {/* Shortcuts & Remote Shell */}
-      <div className="py-3 space-y-2">
-        <div className="font-medium text-zinc-300">Shortcuts & remote shell</div>
-        <label className="flex items-center justify-between cursor-pointer py-0.5 gap-3">
-          <div>
-            <div className="text-zinc-200">Allow arbitrary terminal commands</div>
-            <div className="text-[11px] text-zinc-500">Keep off to restrict phone to shortcuts below</div>
-          </div>
+        <Row title="OpenRouter key" desc="Pulls real spend for OpenRouter usage." stack>
           <input
-            type="checkbox"
-            checked={settings.allowArbitraryTerminal}
-            onChange={(e) => void persist({ ...settings, allowArbitraryTerminal: e.target.checked })}
-            className="accent-orange-500 w-3.5 h-3.5"
+            type="password"
+            value={settings.openRouterApiKey}
+            onChange={(e) => setSettings({ ...settings, openRouterApiKey: e.target.value })}
+            onBlur={blurSave}
+            placeholder="sk-or-v1-…"
+            className={`${inputCls} font-mono-num`}
           />
-        </label>
+        </Row>
+        <Row title="Local API" desc="Other tools can post to the notch.">
+          <code className="text-[12px] font-mono-num text-zinc-400">127.0.0.1:{settings.serverPort}/notify · /tile</code>
+        </Row>
+      </Group>
 
-        <div className="space-y-1 max-h-24 overflow-y-auto island-scroll pt-1">
-          {settings.shortcuts.map((sc) => (
-            <div
-              key={sc.id}
-              className="flex items-center justify-between rounded-lg bg-black/25 border border-white/8 px-2 py-1"
-            >
-              <span className="text-zinc-200 truncate">
-                {sc.name} <span className="text-zinc-500 font-mono-num">· {sc.kind}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  void persist({
-                    ...settings,
-                    shortcuts: settings.shortcuts.filter((s) => s.id !== sc.id),
-                  })
-                }
-                className="p-0.5 text-zinc-500 hover:text-red-400"
-              >
-                <Trash2 className="w-3 h-3" strokeWidth={1.6} />
-              </button>
+      <Group title="Phone shortcuts">
+        <Row title="Allow any terminal command" desc="Keep off to limit the phone to the shortcuts below.">
+          <Switch
+            label="Arbitrary terminal"
+            on={settings.allowArbitraryTerminal}
+            onChange={(v) => void persist({ allowArbitraryTerminal: v })}
+          />
+        </Row>
+        {settings.shortcuts.map((sc) => (
+          <div key={sc.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13px] text-zinc-100 truncate">{sc.name}</div>
+              <div className="text-[11.5px] font-mono-num text-zinc-500 truncate">
+                {sc.kind} · {sc.target}
+              </div>
             </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-12 gap-1 pt-1">
+            <button
+              type="button"
+              title="Remove shortcut"
+              onClick={() => void persist({ shortcuts: settings.shortcuts.filter((s) => s.id !== sc.id) })}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-white/[0.06] transition-colors"
+            >
+              <Trash2 className="w-4 h-4" strokeWidth={1.6} />
+            </button>
+          </div>
+        ))}
+        <div className="px-4 py-3 grid grid-cols-[1fr_110px_1.4fr_auto] gap-2">
           <input
             value={newShortcutName}
             onChange={(e) => setNewShortcutName(e.target.value)}
             placeholder="Name"
-            className="col-span-4 glass-input rounded-lg px-2 py-1 text-[11px]"
+            className={inputCls}
           />
           <select
             value={newShortcutKind}
             onChange={(e) => setNewShortcutKind(e.target.value as QuickShortcut['kind'])}
-            className="col-span-3 glass-input rounded-lg px-1 py-1 text-[11px]"
+            className={inputCls}
           >
             <option value="app" className="bg-zinc-950">App</option>
-            <option value="command" className="bg-zinc-950">Cmd</option>
+            <option value="command" className="bg-zinc-950">Command</option>
             <option value="url" className="bg-zinc-950">URL</option>
           </select>
           <input
             value={newShortcutTarget}
             onChange={(e) => setNewShortcutTarget(e.target.value)}
-            placeholder="Path / cmd"
-            className="col-span-4 glass-input rounded-lg px-2 py-1 text-[11px]"
+            placeholder="Path, command or URL"
+            className={`${inputCls} font-mono-num`}
           />
-          <button
-            type="button"
-            onClick={handleAddShortcut}
-            className="col-span-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 flex items-center justify-center"
-            title="Add shortcut"
-          >
-            <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+          <button type="button" onClick={handleAddShortcut} title="Add shortcut" className={`${primaryBtn} px-3`}>
+            <Plus className="w-4 h-4" strokeWidth={2} />
           </button>
         </div>
-      </div>
+      </Group>
+
+      <Group title="System">
+        <Row title="Desktop widget overlay" desc="Clock and stats floating on your wallpaper.">
+          <Switch
+            label="Overlay"
+            on={overlayOn}
+            onChange={(v) => {
+              setOverlayOn(v);
+              void window.bubob?.setWidgetOverlay(v);
+            }}
+          />
+        </Row>
+        <Row title="Start with Windows" desc="Launch Bubob quietly when you sign in.">
+          <Switch label="Start with Windows" on={settings.autoStart} onChange={(v) => void persist({ autoStart: v })} />
+        </Row>
+        <Row title={`Quit ${settings.brand.appName}`}>
+          <button type="button" onClick={() => window.bubob?.quitApp()} className={ghostBtn}>
+            Quit
+          </button>
+        </Row>
+      </Group>
     </div>
   );
 };

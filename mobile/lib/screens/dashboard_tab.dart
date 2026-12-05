@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/hub_models.dart';
 import '../services/remote_controller.dart';
 import '../theme/nexo_theme.dart';
+import '../widgets/bubob_face.dart';
 import '../widgets/now_playing_strip.dart';
 
 class DashboardTab extends StatelessWidget {
@@ -252,132 +253,107 @@ class DashboardTab extends StatelessWidget {
       backgroundColor: NexoColors.surface,
       onRefresh: () => ctrl.refreshSnapshot(),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
         children: [
-          // Pending Agent Approvals (allow/deny Claude Code from phone!)
-          if (snap.pendingApprovals.isNotEmpty) ...[
-            ...snap.pendingApprovals.map(
-              (item) => Container(
-                margin: const EdgeInsets.only(top: 6, bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: NexoColors.accentMuted,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: NexoColors.accentBorder),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.shield_outlined, size: 16, color: NexoColors.accent),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: const TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13),
-                          ),
-                        ),
-                        Text('approval', style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.accent)),
-                      ],
-                    ),
-                    if (item.detail.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: NexoColors.bg,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: NexoColors.border),
-                        ),
+          _PulseHero(
+            snap: snap,
+            connected: ctrl.isConnected,
+            onAsk: () => _openAskScreenSheet(context),
+            onStandby: () {
+              HapticFeedback.lightImpact();
+              ctrl.toggleStandbyDisplay();
+            },
+            onPomodoro: () {
+              HapticFeedback.lightImpact();
+              ctrl.pomodoroAction('toggle');
+            },
+          ),
+          const SizedBox(height: 14),
+
+          // Pending agent approvals — same banner as the desktop notch.
+          ...snap.pendingApprovals.map(
+            (item) => Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+              decoration: BoxDecoration(
+                color: NexoColors.notch,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: NexoColors.accentBorder),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x33F97316), blurRadius: 18, spreadRadius: -6),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const BubobFace(mood: BubobMood.alert, width: 36),
+                      const SizedBox(width: 12),
+                      Expanded(
                         child: Text(
-                          item.detail,
-                          style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textSecondary),
+                          item.title,
+                          style: const TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13.5),
                         ),
                       ),
                     ],
+                  ),
+                  if (item.detail.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () {
-                              HapticFeedback.mediumImpact();
-                              ctrl.resolveApproval(item.id, 'allow');
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: NexoColors.textPrimary,
-                              foregroundColor: NexoColors.bg,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: const Text('Allow', style: TextStyle(fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              ctrl.resolveApproval(item.id, 'deny');
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: NexoColors.textPrimary,
-                              side: const BorderSide(color: NexoColors.accentBorder),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: const Text('Deny'),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      item.detail,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: NexoText.mono.copyWith(fontSize: 11.5, color: NexoColors.textSecondary),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PillButton(
+                          label: 'Deny',
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            ctrl.resolveApproval(item.id, 'deny');
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _PillButton(
+                          label: 'Allow',
+                          primary: true,
+                          onTap: () {
+                            HapticFeedback.mediumImpact();
+                            ctrl.resolveApproval(item.id, 'allow');
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const Divider(color: NexoColors.borderSubtle, height: 1),
-          ],
+          ),
 
-          // Live Local AI Agents (Antigravity / Claude Code / Codex) + Ask PC Screen
+          // Live local AI agents (Antigravity / Claude Code / Codex / Hermes)
+          if (snap.agents.isNotEmpty) ...[
+          const Divider(color: NexoColors.borderSubtle, height: 1),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Text('AI agents', style: NexoText.sectionLabel),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () => _openAskScreenSheet(context),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: NexoColors.surface,
-                          borderRadius: BorderRadius.circular(7),
-                          border: Border.all(color: NexoColors.border),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.visibility_outlined, size: 13, color: NexoColors.textSecondary),
-                            SizedBox(width: 5),
-                            Text('Ask PC screen', style: TextStyle(fontSize: 11, color: NexoColors.textPrimary, fontWeight: FontWeight.w500)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (snap.agents.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  ...snap.agents.take(3).map(
+                const Text('AI agents', style: NexoText.sectionLabel),
+                const SizedBox(height: 10),
+                ...snap.agents.take(3).map(
                         (a) => Container(
                           margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                           decoration: BoxDecoration(
                             color: NexoColors.surface,
-                            borderRadius: BorderRadius.circular(9),
+                            borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: a.status == 'working' ? NexoColors.accentBorder : NexoColors.border,
                             ),
@@ -421,10 +397,10 @@ class DashboardTab extends StatelessWidget {
                           ),
                         ),
                       ),
-                ],
               ],
             ),
           ),
+          ],
 
           const Divider(color: NexoColors.borderSubtle, height: 1),
 
@@ -812,6 +788,212 @@ class _TelemetryCell extends StatelessWidget {
         const SizedBox(height: 2),
         Text(sub, overflow: TextOverflow.ellipsis, style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textMuted)),
       ],
+    );
+  }
+}
+
+/// Top of Pulse: a black notch card with Bubob's face — the phone-side twin of the desktop notch.
+class _PulseHero extends StatelessWidget {
+  final HubSnapshot snap;
+  final bool connected;
+  final VoidCallback onAsk;
+  final VoidCallback onStandby;
+  final VoidCallback onPomodoro;
+
+  const _PulseHero({
+    required this.snap,
+    required this.connected,
+    required this.onAsk,
+    required this.onStandby,
+    required this.onPomodoro,
+  });
+
+  static const _divider = SizedBox(
+    width: 1,
+    height: 16,
+    child: ColoredBox(color: NexoColors.border),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final mood = moodForHub(snap, connected: connected);
+    final playing = snap.media.active && snap.media.status == 'playing';
+    final q = snap.ai.antigravityQuota;
+    final coding = snap.coding;
+    final pomo = snap.pomodoro;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      decoration: BoxDecoration(
+        color: NexoColors.notch,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(14),
+          topRight: Radius.circular(14),
+          bottomLeft: Radius.circular(30),
+          bottomRight: Radius.circular(30),
+        ),
+        border: Border.all(color: NexoColors.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 8),
+              child: BubobFace(
+                mood: mood,
+                width: 62,
+                bobbing: playing && mood == BubobMood.inLove,
+              ),
+            ),
+          ),
+          Text(
+            connected ? bubobGreeting(DateTime.now()) : 'Waiting for your PC',
+            style: const TextStyle(fontSize: 13, color: NexoColors.textSecondary),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                formatDurationShort(coding.todaySeconds),
+                style: NexoText.metric(40, color: coding.isCodingNow ? NexoColors.accent : NexoColors.textPrimary),
+              ),
+              const SizedBox(width: 8),
+              const Text('coding today', style: TextStyle(fontSize: 13, color: NexoColors.textMuted)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: const Color(0x0FFFFFFF),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: NexoColors.borderSubtle),
+            ),
+            child: Row(
+              children: [
+                _Glance(
+                  icon: Icons.speed_rounded,
+                  text: '${q.remainingPercent}%',
+                  tone: q.remainingPercent <= 20 ? NexoColors.danger : null,
+                ),
+                _divider,
+                _Glance(
+                  icon: Icons.local_fire_department_outlined,
+                  text: '${coding.streakDays}d',
+                ),
+                _divider,
+                _Glance(
+                  icon: Icons.timer_outlined,
+                  text: formatClock(pomo.remainingSec),
+                  tone: pomo.running ? NexoColors.accent : null,
+                  onTap: onPomodoro,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _PillButton(label: 'Ask about screen', icon: Icons.visibility_outlined, onTap: onAsk),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _PillButton(
+                  label: snap.standbyActive ? 'Standby on' : 'Standby',
+                  icon: Icons.nightlight_round,
+                  active: snap.standbyActive,
+                  onTap: onStandby,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Glance extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color? tone;
+  final VoidCallback? onTap;
+
+  const _Glance({required this.icon, required this.text, this.tone, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = tone ?? NexoColors.textPrimary;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: NexoColors.textMuted),
+            const SizedBox(width: 6),
+            Text(text, style: NexoText.mono.copyWith(fontSize: 12.5, color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PillButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback onTap;
+  final bool primary;
+  final bool active;
+
+  const _PillButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.primary = false,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = primary
+        ? NexoColors.textPrimary
+        : active
+            ? NexoColors.accentMuted
+            : const Color(0x14FFFFFF);
+    final fg = primary
+        ? NexoColors.bg
+        : active
+            ? NexoColors.accent
+            : NexoColors.textPrimary;
+    return Material(
+      color: bg,
+      shape: StadiumBorder(
+        side: BorderSide(color: active ? NexoColors.accentBorder : Colors.transparent),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          height: 40,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 16, color: fg),
+                const SizedBox(width: 7),
+              ],
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

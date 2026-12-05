@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/hub_models.dart';
 import '../services/remote_controller.dart';
 import '../theme/nexo_theme.dart';
-import '../widgets/motion_logo.dart';
+import '../widgets/bubob_face.dart';
 import 'controls_tab.dart';
 import 'dashboard_tab.dart';
 import 'drop_tab.dart';
@@ -23,6 +23,9 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  BubobMood? _pokeMood;
+  Timer? _pokeTimer;
+  final List<DateTime> _pokes = [];
 
   static const _tabs = [
     DashboardTab(),
@@ -32,70 +35,110 @@ class _HomeShellState extends State<HomeShell> {
     ShortcutsTab(),
   ];
 
+  static const _nav = [
+    (icon: Icons.blur_on_rounded, label: 'Pulse'),
+    (icon: Icons.tune_rounded, label: 'Control'),
+    (icon: Icons.touch_app_rounded, label: 'Deck'),
+    (icon: Icons.swap_vert_rounded, label: 'Drop'),
+    (icon: Icons.grid_view_rounded, label: 'Launch'),
+  ];
+
+  @override
+  void dispose() {
+    _pokeTimer?.cancel();
+    super.dispose();
+  }
+
+  void _poke() {
+    HapticFeedback.selectionClick();
+    final now = DateTime.now();
+    _pokes.removeWhere((t) => now.difference(t).inMilliseconds > 2500);
+    _pokes.add(now);
+    final n = _pokes.length;
+    final BubobMood mood;
+    if (n >= 5) {
+      _pokes.clear();
+      mood = BubobMood.dizzy;
+    } else if (n == 3) {
+      mood = BubobMood.inLove;
+    } else {
+      mood = BubobMood.wink;
+    }
+    _pokeTimer?.cancel();
+    setState(() => _pokeMood = mood);
+    _pokeTimer = Timer(Duration(milliseconds: mood == BubobMood.dizzy ? 3000 : 1400), () {
+      if (mounted) setState(() => _pokeMood = null);
+    });
+  }
+
+  void _selectTab(int idx) {
+    if (_index == idx) return;
+    HapticFeedback.selectionClick();
+    setState(() => _index = idx);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = context.watch<RemoteController>();
     final snap = ctrl.snapshot;
     final timer = snap.shutdownTimer;
+    final mood = _pokeMood ?? moodForHub(snap, connected: ctrl.isConnected);
+    final playing = snap.media.active && snap.media.status == 'playing';
 
     return Scaffold(
       backgroundColor: NexoColors.bg,
       body: SafeArea(
         child: Column(
           children: [
-            // Compact precision smoked-glass status strip (matches Desktop Glass Notch)
-            ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-                  decoration: const BoxDecoration(
-                    color: NexoColors.surfaceGlass,
-                    border: Border(bottom: BorderSide(color: NexoColors.borderSubtle)),
-                  ),
-                  child: Row(
+            // Header: Bubob's notch-face, the PC it is linked to, and overflow actions.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 6, 8),
+              child: Row(
                 children: [
-                  MotionLogo(
-                    size: 24,
-                    active: ctrl.isConnected,
-                    customLogoDataUrl: snap.customLogoUrl,
+                  BubobNotchPill(
+                    mood: mood,
+                    width: 66,
+                    height: 32,
+                    hangFromTop: true,
+                    bobbing: playing && mood == BubobMood.inLove,
+                    onPoke: _poke,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        Text(
+                          snap.appName,
+                          style: const TextStyle(
+                            color: NexoColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
                         Row(
                           children: [
-                            Text(
-                              snap.appName,
-                              style: const TextStyle(
-                                color: NexoColors.textPrimary,
-                                fontWeight: FontWeight.w500,
-                                fontSize: 14,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
                               width: 6,
                               height: 6,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: ctrl.isConnected
-                                    ? NexoColors.success
-                                    : NexoColors.textMuted,
+                                color: ctrl.isConnected ? NexoColors.success : NexoColors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                ctrl.isConnected ? snap.pcName : (ctrl.lastError ?? 'Reconnecting…'),
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: NexoColors.textSecondary),
                               ),
                             ),
                           ],
-                        ),
-                        Text(
-                          ctrl.isConnected
-                              ? '${snap.pcName} · ${ctrl.profile?.host ?? ''}'
-                              : (ctrl.lastError ?? 'Reconnecting...'),
-                          overflow: TextOverflow.ellipsis,
-                          style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textMuted),
                         ),
                       ],
                     ),
@@ -104,14 +147,14 @@ class _HomeShellState extends State<HomeShell> {
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       onPressed: () => ctrl.connect(),
-                      icon: const Icon(Icons.refresh_rounded, color: NexoColors.textPrimary, size: 19),
+                      icon: const Icon(Icons.refresh_rounded, color: NexoColors.textPrimary, size: 20),
                       tooltip: 'Reconnect',
                     ),
                   PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_horiz_rounded, color: NexoColors.textSecondary, size: 20),
+                    icon: const Icon(Icons.more_horiz_rounded, color: NexoColors.textSecondary, size: 22),
                     color: NexoColors.surfaceRaised,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(14),
                       side: const BorderSide(color: NexoColors.border),
                     ),
                     onSelected: (val) {
@@ -132,111 +175,63 @@ class _HomeShellState extends State<HomeShell> {
                 ],
               ),
             ),
+
+            // Live activity capsules — same idea as the notch's live activities.
+            AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              child: Column(
+                children: [
+                  if (ctrl.liveTalkActive)
+                    _LiveCapsule(
+                      dotColor: NexoColors.danger,
+                      icon: Icons.mic_rounded,
+                      text: 'Your voice is playing on the PC',
+                      level: ctrl.liveTalkLevel,
+                      actionLabel: 'Stop',
+                      onAction: () => ctrl.stopLiveTalk(),
+                    ),
+                  if (timer.active)
+                    _LiveCapsule(
+                      dotColor: NexoColors.accent,
+                      icon: Icons.power_settings_new_rounded,
+                      text: '${timer.action} in ${formatClock(timer.remainingSec)}',
+                      mono: true,
+                      actionLabel: 'Cancel',
+                      onAction: () => ctrl.cancelPowerTimer(),
+                    ),
+                ],
               ),
             ),
 
-            if (ctrl.liveTalkActive)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: const BoxDecoration(
-                  color: NexoColors.dangerMuted,
-                  border: Border(bottom: BorderSide(color: NexoColors.dangerBorder)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.mic_rounded, size: 15, color: NexoColors.danger),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Phone mic streaming live to PC',
-                        style: TextStyle(color: NexoColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => ctrl.stopLiveTalk(),
-                      child: const Text(
-                        'Stop',
-                        style: TextStyle(color: NexoColors.danger, fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-            if (timer.active)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: const BoxDecoration(
-                  color: NexoColors.accentMuted,
-                  border: Border(bottom: BorderSide(color: NexoColors.accentBorder)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.power_settings_new_rounded, size: 15, color: NexoColors.accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${timer.action} in ${formatClock(timer.remainingSec)}',
-                        style: NexoText.mono.copyWith(fontSize: 12, color: NexoColors.textPrimary),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () => ctrl.cancelPowerTimer(),
-                      child: const Text(
-                        'Cancel',
-                        style: TextStyle(color: NexoColors.accent, fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
             Expanded(child: IndexedStack(index: _index, children: _tabs)),
 
-            // Precision smoked-glass hairline bottom bar
-            ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: Container(
-                  height: 58,
-                  decoration: const BoxDecoration(
-                    color: NexoColors.surfaceGlass,
-                    border: Border(top: BorderSide(color: NexoColors.borderSubtle)),
-                  ),
-                  child: Row(
-                    children: [
-                      _NavTab(
-                        icon: Icons.show_chart_rounded,
-                        label: 'Pulse',
-                        selected: _index == 0,
-                        onTap: () => _selectTab(0),
+            // Floating dock
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+              child: Container(
+                height: 64,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: NexoColors.dock,
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: NexoColors.border),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 10)),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < _nav.length; i++)
+                      Expanded(
+                        child: _DockItem(
+                          icon: _nav[i].icon,
+                          label: _nav[i].label,
+                          selected: _index == i,
+                          onTap: () => _selectTab(i),
+                        ),
                       ),
-                      _NavTab(
-                        icon: Icons.tune_rounded,
-                        label: 'Control',
-                        selected: _index == 1,
-                        onTap: () => _selectTab(1),
-                      ),
-                      _NavTab(
-                        icon: Icons.keyboard_voice_rounded,
-                        label: 'Deck',
-                        selected: _index == 2,
-                        onTap: () => _selectTab(2),
-                      ),
-                      _NavTab(
-                        icon: Icons.swap_vert_rounded,
-                        label: 'Drop',
-                        selected: _index == 3,
-                        onTap: () => _selectTab(3),
-                      ),
-                      _NavTab(
-                        icon: Icons.grid_view_rounded,
-                        label: 'Launch',
-                        selected: _index == 4,
-                        onTap: () => _selectTab(4),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -245,21 +240,90 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
+}
 
-  void _selectTab(int idx) {
-    if (_index == idx) return;
-    HapticFeedback.selectionClick();
-    setState(() => _index = idx);
+class _LiveCapsule extends StatelessWidget {
+  final Color dotColor;
+  final IconData icon;
+  final String text;
+  final String actionLabel;
+  final VoidCallback onAction;
+  final double? level;
+  final bool mono;
+
+  const _LiveCapsule({
+    required this.dotColor,
+    required this.icon,
+    required this.text,
+    required this.actionLabel,
+    required this.onAction,
+    this.level,
+    this.mono = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: NexoColors.notch,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: dotColor.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: dotColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: mono
+                  ? NexoText.mono.copyWith(fontSize: 12.5)
+                  : const TextStyle(color: NexoColors.textPrimary, fontSize: 12.5, fontWeight: FontWeight.w500),
+            ),
+          ),
+          if (level != null) ...[
+            SizedBox(
+              width: 44,
+              height: 4,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: level!.clamp(0.0, 1.0),
+                  backgroundColor: NexoColors.border,
+                  valueColor: AlwaysStoppedAnimation(dotColor),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              foregroundColor: NexoColors.bg,
+              backgroundColor: NexoColors.textPrimary,
+              minimumSize: const Size(0, 30),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: const StadiumBorder(),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(actionLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
   }
 }
 
-class _NavTab extends StatelessWidget {
+class _DockItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  const _NavTab({
+  const _DockItem({
     required this.icon,
     required this.label,
     required this.selected,
@@ -268,37 +332,38 @@ class _NavTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 16,
-              height: 2,
-              margin: const EdgeInsets.only(bottom: 6),
-              decoration: BoxDecoration(
-                color: selected ? NexoColors.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(1),
-              ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutBack,
+            width: selected ? 46 : 34,
+            height: 30,
+            decoration: BoxDecoration(
+              color: selected ? NexoColors.textPrimary : Colors.transparent,
+              borderRadius: BorderRadius.circular(15),
             ),
-            Icon(
+            child: Icon(
               icon,
               size: 19,
+              color: selected ? NexoColors.bg : NexoColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 3),
+          AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 200),
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               color: selected ? NexoColors.textPrimary : NexoColors.textMuted,
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? NexoColors.textPrimary : NexoColors.textMuted,
-              ),
-            ),
-          ],
-        ),
+            child: Text(label),
+          ),
+        ],
       ),
     );
   }

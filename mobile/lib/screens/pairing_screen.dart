@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../services/remote_controller.dart';
 import '../theme/nexo_theme.dart';
-import '../widgets/motion_logo.dart';
+import '../widgets/bubob_face.dart';
 
 class PairingScreen extends StatefulWidget {
   const PairingScreen({super.key});
@@ -84,9 +84,9 @@ class _PairingScreenState extends State<PairingScreen> {
               const SizedBox(height: 16),
               const Align(
                 alignment: Alignment.centerLeft,
-                child: MotionLogo(size: 46, active: true),
+                child: BubobNotchPill(mood: BubobMood.curious, width: 92, height: 44),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               const Text(
                 'Pair with Bubob Desktop',
                 style: TextStyle(
@@ -98,7 +98,7 @@ class _PairingScreenState extends State<PairingScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Expand the Bubob Notch on your PC, tap the QR icon, and scan to link over Wi-Fi.',
+                'On your PC, click Bubob in the system tray, open Phone, and scan the code over the same Wi-Fi.',
                 style: TextStyle(fontSize: 13, height: 1.45, color: NexoColors.textSecondary),
               ),
               const SizedBox(height: 24),

@@ -20,6 +20,229 @@
   font-variant-numeric: tabular-nums;
 }
 
+.font-display {
+  font-family: 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  letter-spacing: -0.015em;
+}
+
+/* ════════════════════════ NOTCH — Bubob's home ════════════════════════
+ * The shell morphs between real measured sizes (width + height), with a
+ * soft overshoot spring like a hardware island. Pure black by default so
+ * it reads as part of the bezel; Bubob's eyes live on it.
+ */
+.notch-shell {
+  transition-property: width, height, border-radius, box-shadow;
+  transition-duration: 480ms, 480ms, 420ms, 220ms;
+  will-change: width, height;
+  contain: layout paint;
+}
+
+.notch-obsidian {
+  background: #000;
+  box-shadow:
+    0 10px 30px -8px rgba(0, 0, 0, 0.7),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.notch-liquid-glass {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 40%),
+    rgba(12, 12, 14, 0.96);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 18px 44px -10px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.notch-acrylic {
+  background: rgba(19, 19, 22, 0.97);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 16px 40px -10px rgba(0, 0, 0, 0.76),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.notch-ring-accent {
+  box-shadow:
+    0 10px 30px -8px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(249, 115, 22, 0.55),
+    0 0 18px -4px rgba(249, 115, 22, 0.35);
+}
+
+.notch-ring-danger {
+  box-shadow:
+    0 10px 30px -8px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(239, 68, 68, 0.5);
+}
+
+@keyframes notch-content-in {
+  from { opacity: 0; filter: blur(5px); transform: scale(0.965); }
+  to { opacity: 1; filter: blur(0); transform: scale(1); }
+}
+.notch-content-in {
+  animation: notch-content-in 300ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+  transform-origin: 50% 0%;
+}
+
+/* Bubob's eyes */
+.face-gaze {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.face-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-pop 380ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes face-pop {
+  0% { transform: scale(0.55); opacity: 0.4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.face-lids {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 90ms ease-out;
+}
+.face-lids.is-blinking {
+  transform: scaleY(0.12);
+}
+.face-bob {
+  animation: face-bob 0.92s ease-in-out infinite;
+}
+@keyframes face-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-1.2px) rotate(-3deg); }
+  75% { transform: translateY(-1.2px) rotate(3deg); }
+}
+.face-breathe {
+  animation: face-breathe 3.6s ease-in-out infinite;
+}
+@keyframes face-breathe {
+  0%, 100% { opacity: 0.55; transform: translateY(0); }
+  50% { opacity: 0.9; transform: translateY(0.6px); }
+}
+.face-dizzy {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bubob-dizzy-wobble 0.45s ease-in-out infinite;
+}
+.face-mouth {
+  transition: height 90ms linear, y 90ms linear;
+}
+
+.hud-fill {
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.progress-fill {
+  transition: width 1400ms linear;
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+.rec-pulse {
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+
+.thinking-dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.thinking-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #d4d4d8;
+  animation: thinking-dot 1.1s ease-in-out infinite;
+}
+.thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes thinking-dot {
+  0%, 100% { opacity: 0.3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+.media-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #d4d4d8;
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.media-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fafafa; }
+.media-btn:active { transform: scale(0.88); }
+
+.shelf-tile {
+  transition: background-color 160ms ease, transform 200ms cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 160ms ease;
+}
+.shelf-tile:active { transform: scale(0.95); }
+
+@keyframes drop-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+.drop-bounce { animation: drop-bounce 0.9s ease-in-out infinite; }
+
+/* ════════════════════════ CONTROL CENTER (tray window) ════════════════════════ */
+.app-drag { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+
+.cc-root {
+  background:
+    radial-gradient(1200px 600px at 0% -10%, rgba(255, 255, 255, 0.035), transparent 60%),
+    #0b0b0d;
+}
+
+.cc-nav-item {
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.cc-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background-color 180ms ease;
+  flex-shrink: 0;
+}
+.cc-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.cc-switch[data-on='true'] { background: #f97316; }
+.cc-switch[data-on='true']::after { transform: translateX(14px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-shell,
+  .face-gaze,
+  .face-lids,
+  .glass-shell { transition-duration: 1ms !important; }
+  .notch-content-in,
+  .face-pop,
+  .face-bob,
+  .face-breathe,
+  .panel-enter,
+  .bubob-float,
+  .bubob-music-bob,
+  .eq-bar-1, .eq-bar-2, .eq-bar-3, .eq-bar-4,
+  .thinking-dots i,
+  .rec-pulse,
+  .drop-bounce { animation: none !important; }
+}
+
 /*
  * Optical Smoked Glass Shell + Buttery Dynamic Island Spring Morph
  * High-density graphite prevents unblurred desktop text bleed,

@@ -8,6 +8,7 @@ import {
   ClipboardState,
   CodingDayRecord,
   DEFAULT_BRAND,
+  DEFAULT_NOTCH_MODULES,
   MeetingNote,
   PairedDevice,
   ReminderItem,
@@ -31,7 +32,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hiddenUntilHover: false,
   dwellHoverMs: 160,
   islandShape: 'notch',
-  glassPreset: 'liquid-glass',
+  glassPreset: 'obsidian', // pure black reads as real hardware notch — Bubob's face lives on it
   albumTint: true,
   mediaProgressStyle: 'sleek',
   visualizerStyle: 'rounded',
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gameStripEnabled: true,
   useMascot: true,
   completionSound: true,
+  notchModules: { ...DEFAULT_NOTCH_MODULES },
   islandOpacity: 0.78,
   idleThresholdSec: 90,
   weatherCity: 'Jakarta',
@@ -167,6 +169,10 @@ export class LocalStorageService {
       ...DEFAULT_SETTINGS,
       ...raw,
       brand: mergedBrand,
+      notchModules: {
+        ...DEFAULT_NOTCH_MODULES,
+        ...(raw.notchModules ?? {}),
+      },
       modelPricingPer1M: {
         ...DEFAULT_SETTINGS.modelPricingPer1M,
         ...(raw.modelPricingPer1M ?? {}),
