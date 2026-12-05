@@ -3,12 +3,18 @@ import {
   ArrowDownToLine,
   Bell,
   Bot,
+  Camera,
   Check,
+  ChevronUp,
   ClipboardList,
   House,
   Inbox,
-  Settings2,
-  X,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Monitor,
+  Settings,
+  Video,
 } from 'lucide-react';
 import type {
   AgentRun,
@@ -516,9 +522,21 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   /* ── Geometry ── */
   const isNotch = snapshot.islandShape === 'notch';
   const measured = mode === 'banner' || mode === 'expanded';
-  const width = mode === 'expanded' ? 460 : mode === 'banner' ? 444 : COMPACT[mode].w;
+  const isApprovalBanner = mode === 'banner' && !banner && snapshot.pendingApprovals.length > 0;
+  const width =
+    mode === 'expanded'
+      ? tab === 'home'
+        ? 636
+        : tab === 'ai'
+          ? 560
+          : 480
+      : mode === 'banner'
+        ? isApprovalBanner
+          ? 488
+          : 444
+        : COMPACT[mode].w;
   const height = measured ? Math.max(contentH, 48) : COMPACT[mode as keyof typeof COMPACT].h;
-  const radius = mode === 'expanded' ? 30 : mode === 'banner' ? 24 : Math.min(height / 2, 17);
+  const radius = mode === 'expanded' ? 28 : mode === 'banner' ? 22 : Math.min(height / 2, 17);
   const borderRadius = isNotch ? `0 0 ${radius}px ${radius}px` : `${radius}px`;
   const showEars = isNotch && mode !== 'hidden' && mode !== 'game';
   const earSize = mode === 'expanded' || mode === 'banner' ? 14 : 10;
@@ -622,10 +640,14 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
                 <ExpandedHeader
                   tab={tab}
                   setTab={setTab}
-                  face={face(40, true)}
+                  face={tab === 'home' ? null : face(36, true)}
                   shelfCount={snapshot.files.length}
                   aiRunning={runningAgent}
                   modules={modules}
+                  micMuted={snapshot.mic.muted}
+                  isRecording={isRecording}
+                  standbyActive={snapshot.standbyActive}
+                  onToggleRecording={() => (isRecording ? stopRecording() : void startRecording())}
                   onClose={collapse}
                 />
                 {dragOver ? (
@@ -639,12 +661,12 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
                       <>
                         <NotchHome
                           snapshot={snapshot}
-                          isRecording={isRecording}
-                          onToggleRecording={() => (isRecording ? stopRecording() : void startRecording())}
+                          heroFace={face(48, true)}
+                          onOpenAi={() => openTab('ai')}
                           onAsk={() => openTab('ask')}
                         />
                         {snapshot.customTiles.length > 0 && (
-                          <div className="px-4 pb-3.5 -mt-1 flex flex-wrap gap-1.5">
+                          <div className="px-3.5 pb-3 -mt-1 flex flex-wrap gap-1.5">
                             {snapshot.customTiles.map((tile) => (
                               <span
                                 key={tile.id}
@@ -707,42 +729,56 @@ function ExpandedHeader({
   shelfCount,
   aiRunning,
   modules,
+  micMuted,
+  isRecording,
+  standbyActive,
+  onToggleRecording,
   onClose,
 }: {
   tab: NotchTab;
   setTab: (t: NotchTab) => void;
-  face: React.ReactNode;
+  face: React.ReactNode | null;
   shelfCount: number;
   aiRunning: boolean;
   modules: HubSnapshot['notchModules'];
+  micMuted: boolean;
+  isRecording: boolean;
+  standbyActive: boolean;
+  onToggleRecording: () => void;
   onClose: () => void;
 }) {
   const tabs: Array<{ id: NotchTab; title: string; icon: React.ReactNode; badge?: number; live?: boolean; enabled: boolean }> = [
-    { id: 'home', title: 'Home', icon: <House className="w-[15px] h-[15px]" strokeWidth={1.6} />, enabled: true },
+    { id: 'home', title: 'Home', icon: <House className="w-[14px] h-[14px]" strokeWidth={1.7} />, enabled: true },
     {
       id: 'ai',
-      title: 'AI console',
-      icon: <Bot className="w-[15px] h-[15px]" strokeWidth={1.6} />,
+      title: 'Vibecode Progress & AI',
+      icon: <Bot className="w-[14px] h-[14px]" strokeWidth={1.7} />,
       live: aiRunning,
       enabled: modules.aiConsole,
     },
     {
       id: 'shelf',
-      title: 'Shelf',
-      icon: <Inbox className="w-[15px] h-[15px]" strokeWidth={1.6} />,
+      title: 'Shelf & Files',
+      icon: <Inbox className="w-[14px] h-[14px]" strokeWidth={1.7} />,
       badge: shelfCount || undefined,
       enabled: modules.shelf,
     },
     {
       id: 'clip',
       title: 'Clipboard',
-      icon: <ClipboardList className="w-[15px] h-[15px]" strokeWidth={1.6} />,
+      icon: <ClipboardList className="w-[14px] h-[14px]" strokeWidth={1.7} />,
       enabled: modules.clipboard,
+    },
+    {
+      id: 'ask',
+      title: 'Ask Bubob about screen (Alt+Shift+B)',
+      icon: <MessageSquare className="w-[14px] h-[14px]" strokeWidth={1.7} />,
+      enabled: true,
     },
   ];
 
   return (
-    <div className="relative h-11 px-3 flex items-center justify-between">
+    <div className="relative h-10 px-3 flex items-center justify-between">
       <div className="flex items-center gap-0.5">
         {tabs
           .filter((t) => t.enabled)
@@ -752,16 +788,16 @@ function ExpandedHeader({
               type="button"
               title={t.title}
               onClick={() => setTab(t.id)}
-              className={`relative w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-150 ${
-                tab === t.id ? 'bg-white/[0.1] text-zinc-50' : 'text-zinc-500 hover:text-zinc-200'
+              className={`relative w-7 h-7 rounded-full flex items-center justify-center transition-colors duration-150 ${
+                tab === t.id ? 'bg-white/[0.11] text-zinc-50' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.05]'
               }`}
             >
               {t.icon}
               {t.live && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-orange-500 bubob-led-breathe" />
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-orange-500 bubob-led-breathe" />
               )}
               {t.badge ? (
-                <span className="absolute top-1 right-1 min-w-[13px] h-[13px] px-[3px] rounded-full bg-orange-500 text-[8.5px] leading-[13px] font-mono-num text-black text-center">
+                <span className="absolute top-0.5 right-0.5 min-w-[12px] h-[12px] px-[3px] rounded-full bg-orange-500 text-[8px] leading-[12px] font-mono-num text-black text-center">
                   {t.badge}
                 </span>
               ) : null}
@@ -769,24 +805,62 @@ function ExpandedHeader({
           ))}
       </div>
 
-      <div className="absolute left-1/2 top-[6px] -translate-x-1/2">{face}</div>
+      {face && <div className="absolute left-1/2 top-[5px] -translate-x-1/2">{face}</div>}
 
       <div className="flex items-center gap-0.5">
         <button
           type="button"
-          title="Control Center"
-          onClick={() => void window.bubob?.openControlCenter('overview')}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.07] transition-colors"
+          title="Screenshot to clipboard + phone"
+          onClick={() => void window.bubob?.captureScreenshotFile()}
+          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
         >
-          <Settings2 className="w-[15px] h-[15px]" strokeWidth={1.6} />
+          <Camera className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />
         </button>
         <button
           type="button"
-          title="Close (Esc)"
-          onClick={onClose}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.07] transition-colors"
+          title={isRecording ? 'Stop recording' : 'Record screen'}
+          onClick={onToggleRecording}
+          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+            isRecording ? 'bg-red-500/20 text-red-300' : 'text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06]'
+          }`}
         >
-          <X className="w-[15px] h-[15px]" strokeWidth={1.6} />
+          <Video className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />
+        </button>
+        <button
+          type="button"
+          title="Mute microphone (Ctrl+Alt+M)"
+          onClick={() => void window.bubob?.toggleMicMute()}
+          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+            micMuted ? 'bg-red-500/20 text-red-300' : 'text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06]'
+          }`}
+        >
+          {micMuted ? <MicOff className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} /> : <Mic className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />}
+        </button>
+        <button
+          type="button"
+          title="Standby Lock Display (Ctrl+Alt+L)"
+          onClick={() => void window.bubob?.setStandbyMode()}
+          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+            standbyActive ? 'bg-orange-500/20 text-orange-300' : 'text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06]'
+          }`}
+        >
+          <Monitor className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />
+        </button>
+        <button
+          type="button"
+          title="Control Center"
+          onClick={() => void window.bubob?.openControlCenter('overview')}
+          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
+        >
+          <Settings className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />
+        </button>
+        <button
+          type="button"
+          title="Collapse (Esc)"
+          onClick={onClose}
+          className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] transition-colors"
+        >
+          <ChevronUp className="w-[14px] h-[14px]" strokeWidth={1.9} />
         </button>
       </div>
     </div>
@@ -822,20 +896,34 @@ function BannerView({
 
   const approval = snapshot.pendingApprovals[0];
   if (!banner && approval) {
-    title = approval.title;
-    body = <span className="font-mono-num">{approval.detail || approval.toolName}</span>;
-    actions = (
-      <>
+    // Sleek compact top-edge approval bar matching Image 4: 🟠 Allow: <cmd>? [Allow] [Deny] [Mascot]
+    const label = approval.detail || approval.title || approval.toolName;
+    return (
+      <div className="px-4 h-[48px] flex items-center gap-2.5 notch-content-in">
+        <span className="w-2.5 h-2.5 rounded-full bg-orange-500 bubob-led-breathe shrink-0" />
+        <div className="flex-1 min-w-0 text-[12.5px] font-medium text-zinc-50 truncate" title={label}>
+          Allow: <span className="font-code text-zinc-200">{label}</span>
+          {!label.endsWith('?') ? '?' : ''}
+        </div>
         {snapshot.pendingApprovals.length > 1 && (
-          <span className="text-[10.5px] font-mono-num text-zinc-500">+{snapshot.pendingApprovals.length - 1}</span>
+          <span className="text-[10px] font-mono-num text-zinc-500 shrink-0">+{snapshot.pendingApprovals.length - 1}</span>
         )}
-        <button type="button" className={ghost} onClick={stop(() => void window.bubob?.resolveApproval(approval.id, 'deny'))}>
-          Deny
-        </button>
-        <button type="button" className={primary} onClick={stop(() => void window.bubob?.resolveApproval(approval.id, 'allow'))}>
+        <button
+          type="button"
+          className="h-7 px-3.5 rounded-full bg-[#d9f99d] hover:bg-[#ecfccb] text-zinc-950 text-[11.5px] font-semibold active:scale-95 transition-[transform,background-color] duration-150 shrink-0"
+          onClick={stop(() => void window.bubob?.resolveApproval(approval.id, 'allow'))}
+        >
           Allow
         </button>
-      </>
+        <button
+          type="button"
+          className="h-7 px-3 rounded-full bg-red-950/75 hover:bg-red-950 text-red-300 ring-1 ring-inset ring-red-400/20 text-[11.5px] font-medium active:scale-95 transition-[transform,background-color] duration-150 shrink-0"
+          onClick={stop(() => void window.bubob?.resolveApproval(approval.id, 'deny'))}
+        >
+          Deny
+        </button>
+        <span className="shrink-0 flex items-center pl-0.5">{face}</span>
+      </div>
     );
   } else if (banner?.kind === 'notif') {
     const n = banner.notif;

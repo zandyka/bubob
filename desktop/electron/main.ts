@@ -8,6 +8,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  powerMonitor,
   screen,
   shell,
   Tray,
@@ -65,8 +66,8 @@ import { LocalStorageService } from './services/storage';
 import { WidgetDataService } from './services/widgetDataService';
 import { WinHelperBridge } from './services/winHelperBridge';
 
-// Wide enough for the "roomy" notch scale (460px card × 1.12 + ears).
-const ISLAND_CANVAS_WIDTH = 600;
+// Wide enough for the Horizontal Bento Home Notch (636px × 1.12 roomy scale + ears).
+const ISLAND_CANVAS_WIDTH = 760;
 const ISLAND_CANVAS_HEIGHT = 760;
 
 let mainWindow: BrowserWindow | null = null;
@@ -1669,19 +1670,47 @@ async function bootstrap(): Promise<void> {
     void notificationCenter.syncIcsUrl(settings.calendarIcsUrl);
   }
 
-  // Polling Loop 1: Active window, Screen Time, Live AI Agents, Reminders (every 2s)
+  // Resurface Bubob Notch immediately upon returning from Windows Lock Screen (Win+L)
+  powerMonitor.on('unlock-screen', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (settings.alwaysOnTop) {
+        mainWindow.setAlwaysOnTop(true, 'screen-saver');
+      }
+      mainWindow.showInactive();
+      pushSnapshotToUi();
+    }
+  });
+
+  // Polling Loop 1: Active window, Screen Time, Live AI Agents, Auto-Standby Idle, Reminders (every 2s)
   let lastFeedKey = '';
+  let autoStandbyArmed = true;
   setInterval(async () => {
     try {
       notificationCenter.tick();
       const win = await winHelper.getActiveWindow();
       const coding = codingTracker.recordSample(win, 2);
       widgetData.recordScreenTime(2, win.idleMs);
+
+      // Auto-enter Bubob Full-Screen Standby Lock Display on idle (never interrupts fullscreen apps/games)
+      if (win.idleMs < 5000) {
+        autoStandbyArmed = true;
+      } else if (
+        autoStandbyArmed &&
+        settings.autoStandbyIdleMinutes > 0 &&
+        !latestSystemQuick.isFullscreen &&
+        !(standbyWindow && !standbyWindow.isDestroyed()) &&
+        win.idleMs >= settings.autoStandbyIdleMinutes * 60_000
+      ) {
+        autoStandbyArmed = false;
+        setStandbyWindowActive(true);
+      }
+
       const agents = agentMonitor.poll();
       apiServer.broadcast('coding', coding);
       apiServer.broadcast('agents', agents);
       const feed = agentMonitor.getFeed();
-      const feedKey = `${feed.sessionId}:${feed.lines.length}:${feed.lines[feed.lines.length - 1]?.text ?? ''}`;
+      const v = feed.vibecode;
+      const feedKey = `${feed.sessionId}:${feed.lines.length}:${feed.lines[feed.lines.length - 1]?.text ?? ''}:${v?.focus ?? ''}:${v?.steps.map((s) => s.status).join(',') ?? ''}:${v?.latestDiff?.fileName ?? ''}:${v?.totalAdded ?? 0}:${v?.latestCommand?.status ?? ''}`;
       if (feedKey !== lastFeedKey) {
         lastFeedKey = feedKey;
         apiServer.broadcast('agent_feed', feed);

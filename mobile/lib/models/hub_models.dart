@@ -755,20 +755,142 @@ class AgentLine {
       );
 }
 
+class VibecodeStep {
+  final String title;
+  final String status; // 'done' | 'in_progress' | 'pending' | 'failed' | 'skipped'
+
+  const VibecodeStep({required this.title, required this.status});
+
+  factory VibecodeStep.fromJson(Map<String, dynamic> j) => VibecodeStep(
+        title: _parseString(j['title']),
+        status: _parseString(j['status'], 'pending'),
+      );
+}
+
+class VibecodeDiffLine {
+  final String kind; // 'add' | 'del' | 'ctx'
+  final String text;
+
+  const VibecodeDiffLine({required this.kind, required this.text});
+
+  factory VibecodeDiffLine.fromJson(Map<String, dynamic> j) => VibecodeDiffLine(
+        kind: _parseString(j['kind'], 'ctx'),
+        text: _parseString(j['text']),
+      );
+}
+
+class VibecodeDiff {
+  final String fileName;
+  final int added;
+  final int removed;
+  final List<VibecodeDiffLine> lines;
+
+  const VibecodeDiff({
+    required this.fileName,
+    this.added = 0,
+    this.removed = 0,
+    this.lines = const [],
+  });
+
+  factory VibecodeDiff.fromJson(Map<String, dynamic> j) => VibecodeDiff(
+        fileName: _parseString(j['fileName']),
+        added: _parseEpochOrInt(j['added']),
+        removed: _parseEpochOrInt(j['removed']),
+        lines: _parseMapList(j['lines']).map(VibecodeDiffLine.fromJson).toList(),
+      );
+}
+
+class VibecodeCommand {
+  final String summary;
+  final String command;
+  final String outputTail;
+  final String status; // 'running' | 'done' | 'failed'
+
+  const VibecodeCommand({
+    required this.summary,
+    this.command = '',
+    this.outputTail = '',
+    this.status = 'done',
+  });
+
+  factory VibecodeCommand.fromJson(Map<String, dynamic> j) => VibecodeCommand(
+        summary: _parseString(j['summary']),
+        command: _parseString(j['command']),
+        outputTail: _parseString(j['outputTail']),
+        status: _parseString(j['status'], 'done'),
+      );
+}
+
+class VibecodeProgress {
+  final String agent;
+  final String ideLabel;
+  final String project;
+  final String status;
+  final String focus;
+  final int workedSec;
+  final List<VibecodeStep> steps;
+  final VibecodeDiff? latestDiff;
+  final int changedFilesCount;
+  final int totalAdded;
+  final int totalRemoved;
+  final VibecodeCommand? latestCommand;
+  final String latestReply;
+
+  const VibecodeProgress({
+    required this.agent,
+    required this.ideLabel,
+    required this.project,
+    required this.status,
+    required this.focus,
+    this.workedSec = 0,
+    this.steps = const [],
+    this.latestDiff,
+    this.changedFilesCount = 0,
+    this.totalAdded = 0,
+    this.totalRemoved = 0,
+    this.latestCommand,
+    this.latestReply = '',
+  });
+
+  factory VibecodeProgress.fromJson(Map<String, dynamic> j) => VibecodeProgress(
+        agent: _parseString(j['agent']),
+        ideLabel: _parseString(j['ideLabel'], 'Antigravity'),
+        project: _parseString(j['project']),
+        status: _parseString(j['status'], 'idle'),
+        focus: _parseString(j['focus']),
+        workedSec: _parseEpochOrInt(j['workedSec']),
+        steps: _parseMapList(j['steps']).map(VibecodeStep.fromJson).toList(),
+        latestDiff: j['latestDiff'] is Map
+            ? VibecodeDiff.fromJson(Map<String, dynamic>.from(j['latestDiff'] as Map))
+            : null,
+        changedFilesCount: _parseEpochOrInt(j['changedFilesCount']),
+        totalAdded: _parseEpochOrInt(j['totalAdded']),
+        totalRemoved: _parseEpochOrInt(j['totalRemoved']),
+        latestCommand: j['latestCommand'] is Map
+            ? VibecodeCommand.fromJson(Map<String, dynamic>.from(j['latestCommand'] as Map))
+            : null,
+        latestReply: _parseString(j['latestReply']),
+      );
+}
+
 /// Tail of the live AI agent session on the PC.
 class AgentFeed {
   final String label;
   final String? sessionId;
   final List<AgentLine> lines;
+  final VibecodeProgress? vibecode;
 
-  const AgentFeed({this.label = '', this.sessionId, this.lines = const []});
+  const AgentFeed({this.label = '', this.sessionId, this.lines = const [], this.vibecode});
 
-  bool get isEmpty => lines.isEmpty;
+  bool get isEmpty => lines.isEmpty && vibecode == null;
 
   factory AgentFeed.fromJson(Map<String, dynamic> j) => AgentFeed(
         label: _parseString(j['label']),
         sessionId: j['sessionId'] == null ? null : _parseString(j['sessionId']),
         lines: _parseMapList(j['lines']).map(AgentLine.fromJson).toList(),
+        vibecode: j['vibecode'] is Map
+            ? VibecodeProgress.fromJson(Map<String, dynamic>.from(j['vibecode'] as Map))
+            : null,
       );
 }
 

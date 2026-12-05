@@ -25,6 +25,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
   bool _sending = false;
   String? _stoppingId;
   String? _error;
+  bool _showActivityLines = false;
 
   @override
   void dispose() {
@@ -110,6 +111,8 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
 
     final latestRun = _latestRun(snap.agentRuns);
     final running = latestRun?.isRunning ?? false;
+    final vibecode = feed.vibecode;
+    final working = running || vibecode?.status == 'working';
 
     final lines = feed.lines.length > _visibleLines
         ? feed.lines.sublist(feed.lines.length - _visibleLines)
@@ -119,7 +122,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: bubobGlassBox(
         radius: 20,
-        borderColor: running ? NexoColors.accentBorder : NexoColors.border,
+        borderColor: working ? NexoColors.accentBorder : NexoColors.border,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -127,37 +130,62 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
           // Header
           Row(
             children: [
-              const Icon(Icons.chat_bubble_outline_rounded, size: 15, color: NexoColors.textSecondary),
+              const Icon(Icons.auto_awesome_rounded, size: 15, color: NexoColors.accent),
               const SizedBox(width: 7),
-              const Text('AI console', style: NexoText.sectionLabel),
+              Text(
+                vibecode != null ? 'Vibecode' : 'AI console',
+                style: NexoText.sectionLabel,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  feed.label,
+                  vibecode != null ? '${vibecode.project} · ${vibecode.ideLabel}' : feed.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11.5, color: NexoColors.textMuted),
                 ),
               ),
-              if (running) ...[
+              if (vibecode != null)
+                GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _showActivityLines = !_showActivityLines);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    margin: const EdgeInsets.only(right: 6),
+                    decoration: BoxDecoration(
+                      color: NexoColors.surfaceRaised,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: NexoColors.border),
+                    ),
+                    child: Text(
+                      _showActivityLines ? 'Cards' : 'Log',
+                      style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.textSecondary),
+                    ),
+                  ),
+                ),
+              if (working) ...[
                 Container(
                   width: 6,
                   height: 6,
                   decoration: const BoxDecoration(color: NexoColors.accent, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 5),
-                const Text('working', style: TextStyle(fontSize: 11.5, color: NexoColors.accent)),
+                const Text('live', style: TextStyle(fontSize: 11.5, color: NexoColors.accent)),
               ],
             ],
           ),
           const SizedBox(height: 10),
 
-          // Live feed tail
-          if (lines.isEmpty)
+          // Structured Antigravity / Claude Vibecoding Progress (Steps + Diff + Command)
+          if (vibecode != null && !_showActivityLines)
+            _VibecodeProgressView(vibecode: vibecode)
+          else if (lines.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
               child: Text(
-                'Nothing happening yet. When Claude Code, Codex or Gemini gets busy on your PC, you\'ll see it here.',
+                'Belum ada sesi vibecoding aktif. Saat Antigravity atau Claude Code bekerja di laptop, steps, diff & command tampil live di sini.',
                 style: TextStyle(fontSize: 12.5, height: 1.45, color: NexoColors.textMuted),
               ),
             )
@@ -524,6 +552,271 @@ class _AgentChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _VibecodeProgressView extends StatelessWidget {
+  final VibecodeProgress vibecode;
+
+  const _VibecodeProgressView({required this.vibecode});
+
+  String _workedText(int sec) {
+    if (sec <= 0) return 'now';
+    if (sec < 60) return '${sec}s';
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return s > 0 && m < 10 ? '${m}m ${s}s' : '${m}m';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final doneSteps = vibecode.steps.where((s) => s.status == 'done').length;
+    final diff = vibecode.latestDiff;
+    final cmd = vibecode.latestCommand;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Focus headline + worked time + diff stats pill
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                vibecode.focus.isNotEmpty ? vibecode.focus : '${vibecode.ideLabel} active',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: NexoColors.textPrimary,
+                ),
+              ),
+            ),
+            if (vibecode.changedFilesCount > 0) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: NexoColors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: NexoColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${vibecode.changedFilesCount}f ',
+                      style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.textSecondary),
+                    ),
+                    if (vibecode.totalAdded > 0)
+                      Text(
+                        '+${vibecode.totalAdded}',
+                        style: NexoText.mono.copyWith(fontSize: 10, color: const Color(0xFF34D399)),
+                      ),
+                    if (vibecode.totalRemoved > 0)
+                      Text(
+                        ' -${vibecode.totalRemoved}',
+                        style: NexoText.mono.copyWith(fontSize: 10, color: const Color(0xFFF87171)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+
+        // Steps checklist card (Antigravity Image 3 style)
+        if (vibecode.steps.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            decoration: BoxDecoration(
+              color: NexoColors.bg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: NexoColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Worked ${_workedText(vibecode.workedSec)}',
+                      style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textMuted),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '$doneSteps/${vibecode.steps.length} steps',
+                      style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (final step in vibecode.steps.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          step.status == 'done'
+                              ? Icons.check_circle_outline_rounded
+                              : step.status == 'in_progress'
+                                  ? Icons.radio_button_checked_rounded
+                                  : step.status == 'failed'
+                                      ? Icons.error_outline_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                          size: 13.5,
+                          color: step.status == 'done'
+                              ? NexoColors.success
+                              : step.status == 'in_progress'
+                                  ? NexoColors.accent
+                                  : step.status == 'failed'
+                                      ? NexoColors.danger
+                                      : NexoColors.textMuted,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            step.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: step.status == 'in_progress' ? FontWeight.w600 : FontWeight.w400,
+                              color: step.status == 'in_progress'
+                                  ? NexoColors.textPrimary
+                                  : step.status == 'done'
+                                      ? NexoColors.textSecondary
+                                      : NexoColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+
+        // Latest code diff block (Image 1 & Image 5 style)
+        if (diff != null && diff.lines.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF09090B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: NexoColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        diff.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: NexoText.mono.copyWith(fontSize: 10.5, color: const Color(0xFF7DD3FC)),
+                      ),
+                    ),
+                    Text(
+                      '+${diff.added} -${diff.removed}',
+                      style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.textMuted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                for (final ln in diff.lines.take(4))
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: ln.kind == 'del'
+                          ? const Color(0x26EF4444)
+                          : const Color(0x2410B981),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${ln.kind == 'del' ? '-' : '+'} ${ln.text}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: NexoText.mono.copyWith(
+                        fontSize: 10.5,
+                        color: ln.kind == 'del'
+                            ? const Color(0xFFFCA5A5)
+                            : const Color(0xFF6EE7B7),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+
+        // Latest command block (Image 2 style)
+        if (cmd != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF09090B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: NexoColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        cmd.summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: NexoColors.textSecondary),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      cmd.status,
+                      style: NexoText.mono.copyWith(
+                        fontSize: 10,
+                        color: cmd.status == 'running'
+                            ? NexoColors.accent
+                            : cmd.status == 'failed'
+                                ? NexoColors.danger
+                                : NexoColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+                if (cmd.command.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '\$ ${cmd.command}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textPrimary),
+                  ),
+                ],
+                if (cmd.outputTail.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    cmd.outputTail,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.textMuted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

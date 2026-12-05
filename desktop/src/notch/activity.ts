@@ -4,6 +4,7 @@ import type {
   LiveAgentSession,
   ReminderItem,
 } from '../../shared/types';
+import { isMonevReminderWindow } from '../../shared/monevSchedule';
 
 /**
  * What Bubob's notch shows while collapsed. Ordered by urgency: anything that
@@ -57,12 +58,10 @@ export function findUpcoming(
   return candidates[0] ?? null;
 }
 
-/** Monev Helper is connected, today's report isn't in, and the reminder time has passed. */
+/** Monev Helper is connected, today's report isn't in, it's a non-holiday weekday, and time >= 17:00. */
 export function isMonevDue(m: HubSnapshot['monev'] | undefined, now = Date.now()): boolean {
-  if (!m || !m.connected || m.submittedToday || !m.reminderEnabled) return false;
-  const [h, mm] = (m.todayReminderTime || '17:00').split(':').map(Number);
-  const d = new Date(now);
-  return d.getHours() * 60 + d.getMinutes() >= (h || 0) * 60 + (mm || 0);
+  if (!m) return false;
+  return isMonevReminderWindow(m, now);
 }
 
 export function resolveActivity(snap: HubSnapshot, now = Date.now()): LiveActivity {

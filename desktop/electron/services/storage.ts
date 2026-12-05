@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrcpyPath: '',
   islandOpacity: 0.78,
   idleThresholdSec: 90,
+  autoStandbyIdleMinutes: 0,
   weatherCity: 'Jakarta',
   calendarIcsUrl: '',
   webDrawerBookmarks: [

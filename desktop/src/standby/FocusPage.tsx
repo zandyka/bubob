@@ -219,14 +219,26 @@ const AgentsCard: React.FC<{ snap: HubSnapshot }> = ({ snap }) => {
         <div className="text-[1.05rem] text-zinc-500 my-auto">All quiet. No agents running.</div>
       ) : (
         <ul className="flex flex-col gap-2.5">
-          {agents.map((a) => (
-            <li key={a.id} className="flex items-center gap-3 min-w-0">
-              <span className={`w-[0.55rem] h-[0.55rem] rounded-full shrink-0 ${STATUS[a.status].dot}`} />
-              <span className="text-[1.08rem] text-zinc-100 font-semibold shrink-0">{a.label}</span>
-              <span className="text-[1rem] text-zinc-500 truncate flex-1">{a.latestSummary || a.project}</span>
-              <span className="text-[0.92rem] text-zinc-500 shrink-0">{STATUS[a.status].label}</span>
-            </li>
-          ))}
+          {agents.map((a) => {
+            const v = a.vibecode;
+            const stepsDone = v ? v.steps.filter((s) => s.status === 'done').length : 0;
+            const badge =
+              v && v.steps.length > 0
+                ? `${stepsDone}/${v.steps.length} steps`
+                : v && v.changedFilesCount > 0
+                  ? `+${v.totalAdded} -${v.totalRemoved}`
+                  : STATUS[a.status].label;
+            return (
+              <li key={a.id} className="flex items-center gap-3 min-w-0">
+                <span className={`w-[0.55rem] h-[0.55rem] rounded-full shrink-0 ${STATUS[a.status].dot}`} />
+                <span className="text-[1.08rem] text-zinc-100 font-semibold shrink-0">{a.label}</span>
+                <span className="text-[1rem] text-zinc-500 truncate flex-1">
+                  {v?.focus || a.latestSummary || a.project}
+                </span>
+                <span className="text-[0.92rem] font-mono-num text-zinc-400 shrink-0">{badge}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

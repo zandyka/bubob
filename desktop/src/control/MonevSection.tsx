@@ -2,6 +2,7 @@ import React from 'react';
 import { BellRing, ExternalLink, FileText, PanelTopOpen, Sparkles, TimerReset, Wand2 } from 'lucide-react';
 import type { MonevBridgeState } from '../../shared/types';
 import { monevStatus, useMonev, type MonevAction } from '../notch/MonevCard';
+import { monevQuietReason } from '../../shared/monevSchedule';
 import { Group, Row } from './ui';
 
 const ACTIONS: Array<{ id: MonevAction; title: string; desc: string; ok: string; icon: React.ReactNode; primary?: boolean }> = [
@@ -80,7 +81,9 @@ export function MonevSection({ monev }: { monev: MonevBridgeState }) {
           <div className="mt-1.5 font-display text-[28px] leading-none text-zinc-100">
             {monev.reminderEnabled ? monev.todayReminderTime : 'Off'}
           </div>
-          <div className="mt-2 text-[12px] text-zinc-500">Bubob also nudges you from the notch</div>
+          <div className="mt-2 text-[12px] text-zinc-500">
+            {monevQuietReason() ?? 'Aktif hari kerja ≥ 17:00 (libur nasional & akhir pekan nonaktif)'}
+          </div>
         </div>
         <div className="flex-1 pl-6">
           <div className="text-[12px] text-zinc-500">Auto fallback</div>

@@ -95,11 +95,54 @@ export interface AgentLogLine {
   at: number;
 }
 
+export interface VibecodeStep {
+  title: string;
+  status: 'done' | 'in_progress' | 'pending' | 'failed' | 'skipped';
+}
+
+export interface VibecodeDiffLine {
+  kind: 'add' | 'del' | 'ctx';
+  text: string;
+}
+
+export interface VibecodeDiff {
+  fileName: string;
+  filePath?: string;
+  added: number;
+  removed: number;
+  lines: VibecodeDiffLine[];
+}
+
+export interface VibecodeCommand {
+  summary: string;
+  command: string;
+  outputTail: string;
+  status: 'running' | 'done' | 'failed';
+}
+
+export interface VibecodeProgress {
+  agent: AgentKind;
+  ideLabel: string;
+  project: string;
+  status: AgentRunStatus;
+  focus: string;
+  workedSec: number;
+  steps: VibecodeStep[];
+  latestDiff: VibecodeDiff | null;
+  changedFilesCount: number;
+  totalAdded: number;
+  totalRemoved: number;
+  latestCommand: VibecodeCommand | null;
+  latestReply: string;
+  updatedAt: number;
+}
+
 /** Tail of the most recent live agent session found on disk. */
 export interface AgentFeed {
   label: string;
   sessionId: string | null;
   lines: AgentLogLine[];
+  vibecode?: VibecodeProgress | null;
 }
 
 export interface AgentRun {
@@ -568,6 +611,7 @@ export interface LiveAgentSession {
   status: AgentRunStatus;
   latestSummary: string;
   updatedAt: number;
+  vibecode?: VibecodeProgress | null;
 }
 
 export interface PendingApprovalItem {
@@ -675,6 +719,8 @@ export interface AppSettings {
   scrcpyPath: string;
   islandOpacity: number;
   idleThresholdSec: number;
+  /** Auto-open Bubob full-screen Standby Lock Display after N idle minutes (0 = off). */
+  autoStandbyIdleMinutes: number;
   weatherCity: string;
   calendarIcsUrl: string;
   webDrawerBookmarks: WebDrawerBookmark[];

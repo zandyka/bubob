@@ -1,7 +1,15 @@
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import { describe, expect, it } from 'vitest';
-import { claudeEventToLines, describeTool, parseClaudeJsonl, textToLines } from '../shared/agentLog';
+import {
+  claudeEventToLines,
+  describeTool,
+  extractAntigravityVibecode,
+  parseAntigravityJsonl,
+  parseClaudeJsonl,
+  textToLines,
+} from '../shared/agentLog';
+import { getIndonesianHolidayName } from '../shared/monevSchedule';
 import { AgentRunnerService, CLI_SPECS } from '../electron/services/agentRunnerService';
 import { jpegSize } from '../electron/server/apiServer';
 import { isMonevDue, resolveActivity } from '../src/notch/activity';
@@ -131,13 +139,99 @@ describe('remote screen + Monev helpers', () => {
     expect(jpegSize(Buffer.from([1, 2, 3]))).toBeNull();
   });
 
-  it('nudges about Monev only after the reminder time when not yet submitted', () => {
+  it('extracts structured Antigravity vibecode progress (steps, diffs, command tail, project)', () => {
+    const rows = [
+      JSON.stringify({
+        type: 'USER_INPUT',
+        created_at: '2026-12-04T10:00:00Z',
+        content: 'Fix Flutter lint and build APK',
+      }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-04T10:00:15Z',
+        tool_calls: [
+          {
+            name: 'update_steps',
+            args: {
+              steps: JSON.stringify([
+                { status: 'done', title: 'Pull latest commits' },
+                { status: 'in_progress', title: 'Fix Flutter lint' },
+                { status: 'pending', title: 'Build Android APK' },
+              ]),
+            },
+          },
+          {
+            name: 'edit_file',
+            args: {
+              Path: JSON.stringify('d:\\coding\\widget desktop\\mobile\\lib\\screens\\dashboard_tab.dart'),
+              Target: JSON.stringify('const active = false;'),
+              Replacement: JSON.stringify('const active = true;\nfinal ready = true;'),
+            },
+          },
+        ],
+      }),
+      JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-04T10:00:30Z',
+        tool_calls: {
+          name: 'run_command',
+          args: {
+            toolSummary: JSON.stringify('Run Flutter analyze & tests'),
+            CommandLine: JSON.stringify('flutter analyze'),
+          },
+        },
+      }),
+      JSON.stringify({
+        type: 'GENERIC',
+        created_at: '2026-12-04T10:00:44Z',
+        content: 'Created At: ...\nCommand exited with code 0.\n\nCommand output:\nAnalyzing mobile...\nNo issues found!',
+      }),
+    ];
+
+    const v = extractAntigravityVibecode(rows, {
+      status: 'working',
+      updatedAt: Date.parse('2026-12-04T10:00:44Z'),
+      fallbackProject: 'fallback',
+      nowMs: Date.parse('2026-12-04T10:01:00Z'),
+    });
+
+    expect(v.project).toBe('widget desktop');
+    expect(v.steps).toHaveLength(3);
+    expect(v.steps[0].status).toBe('done');
+    expect(v.latestDiff?.fileName).toBe('dashboard_tab.dart');
+    expect(v.totalAdded).toBe(2);
+    expect(v.totalRemoved).toBe(1);
+    expect(v.latestCommand?.summary).toBe('Run Flutter analyze & tests');
+    expect(v.latestCommand?.status).toBe('done');
+    expect(v.latestCommand?.outputTail).toContain('No issues found!');
+    expect(v.workedSec).toBe(60);
+
+    const parsedLines = parseAntigravityJsonl(rows);
+    expect(parsedLines.some((l) => l.kind === 'tool' && l.text.includes('Editing dashboard_tab.dart'))).toBe(true);
+  });
+
+  it('nudges about Monev ONLY on non-holiday weekdays at or after 17:00', () => {
     const base = { ...FALLBACK_SNAPSHOT.monev, connected: true, reminderEnabled: true, todayReminderTime: '17:00' };
-    const at = (h: number, m: number) => new Date(2026, 11, 5, h, m).getTime();
-    expect(isMonevDue(base, at(16, 59))).toBe(false);
-    expect(isMonevDue(base, at(17, 0))).toBe(true);
-    expect(isMonevDue({ ...base, submittedToday: true }, at(18, 0))).toBe(false);
-    expect(isMonevDue({ ...base, connected: false }, at(18, 0))).toBe(false);
-    expect(resolveActivity({ ...FALLBACK_SNAPSHOT, monev: base }, at(18, 0)).kind).toBe('monev');
+    // 2026-12-04 is Friday (regular working weekday)
+    const fri = (h: number, m: number) => new Date(2026, 11, 4, h, m).getTime();
+    // 2026-12-05 is Saturday, 2026-12-06 is Sunday
+    const sat18 = new Date(2026, 11, 5, 18, 0).getTime();
+    const sun18 = new Date(2026, 11, 6, 18, 0).getTime();
+    // 2026-08-17 is Monday (Hari Kemerdekaan RI), 2026-12-25 is Friday (Hari Raya Natal)
+    const aug17 = new Date(2026, 7, 17, 18, 0).getTime();
+    const dec25 = new Date(2026, 11, 25, 18, 0).getTime();
+
+    expect(isMonevDue(base, fri(16, 59))).toBe(false);
+    expect(isMonevDue({ ...base, todayReminderTime: '14:00' }, fri(15, 0))).toBe(false); // hard 17:00 floor
+    expect(isMonevDue(base, fri(17, 0))).toBe(true);
+    expect(isMonevDue({ ...base, submittedToday: true }, fri(18, 0))).toBe(false);
+    expect(isMonevDue({ ...base, connected: false }, fri(18, 0))).toBe(false);
+    expect(isMonevDue(base, sat18)).toBe(false);
+    expect(isMonevDue(base, sun18)).toBe(false);
+    expect(isMonevDue(base, aug17)).toBe(false);
+    expect(isMonevDue(base, dec25)).toBe(false);
+    expect(getIndonesianHolidayName(new Date(aug17))).toContain('Kemerdekaan');
+    expect(resolveActivity({ ...FALLBACK_SNAPSHOT, monev: base }, fri(18, 0)).kind).toBe('monev');
+    expect(resolveActivity({ ...FALLBACK_SNAPSHOT, monev: base }, sat18).kind).toBe('none');
   });
 });

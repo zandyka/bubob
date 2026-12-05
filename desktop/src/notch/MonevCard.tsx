@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ClipboardCheck, ExternalLink, Sparkles } from 'lucide-react';
 import type { MonevBridgeState } from '../../shared/types';
+import { isMonevReminderWindow, isMonevWorkingDay, monevQuietReason } from '../../shared/monevSchedule';
 
 export type MonevAction =
   | 'open_monev'
@@ -12,13 +13,16 @@ export type MonevAction =
   | 'test_alert'
   | 'get_status';
 
-export function monevStatus(m: MonevBridgeState): { text: string; tone: 'ok' | 'due' | 'off' | 'idle' } {
+export function monevStatus(m: MonevBridgeState, now = Date.now()): { text: string; tone: 'ok' | 'due' | 'off' | 'idle' } {
   if (!m.connected) return { text: 'Helper offline — open Chrome', tone: 'off' };
   if (m.submittedToday) return { text: 'Submitted today', tone: 'ok' };
-  const [h, mm] = (m.todayReminderTime || '17:00').split(':').map(Number);
-  const now = new Date();
-  const due = now.getHours() > h || (now.getHours() === h && now.getMinutes() >= (mm || 0));
-  return due ? { text: 'Not submitted yet', tone: 'due' } : { text: `Due ${m.todayReminderTime}`, tone: 'idle' };
+  if (!isMonevWorkingDay(new Date(now))) {
+    return { text: monevQuietReason(now) ?? 'Nonaktif (libur)', tone: 'idle' };
+  }
+  if (isMonevReminderWindow(m, now)) {
+    return { text: 'Belum submit · aktif 17:00+', tone: 'due' };
+  }
+  return { text: 'Aktif mulai 17:00 (hari kerja)', tone: 'idle' };
 }
 
 /** Runs a Monev Helper command and returns a friendly message. */
@@ -44,9 +48,10 @@ export function useMonev() {
   return { busy, message, run };
 }
 
-/** Compact Monev strip for the notch home card. */
+/** Compact Monev strip for the notch home card — ONLY shown on working weekdays >= 17:00 when unsubmitted. */
 export function MonevStrip({ monev }: { monev: MonevBridgeState }) {
   const { busy, message, run } = useMonev();
+  if (!isMonevReminderWindow(monev)) return null;
   const status = monevStatus(monev);
   const dot =
     status.tone === 'ok' ? 'bg-emerald-400' : status.tone === 'due' ? 'bg-orange-500 bubob-led-breathe' : status.tone === 'off' ? 'bg-zinc-600' : 'bg-zinc-400';

@@ -242,6 +242,21 @@ export function NotchSection() {
             onChange={(v) => setAppearance({ standbyNightDim: v })}
           />
         </Row>
+        <Row
+          title="Auto-Standby lock display"
+          desc="Automatically opens Bubob's full-screen lock display when idle (Windows blocks overlays on Win+L LogonUI)."
+        >
+          <Segmented<string>
+            value={String(settings.autoStandbyIdleMinutes ?? 0)}
+            onChange={(v) => void patch({ autoStandbyIdleMinutes: Number(v) })}
+            options={[
+              { value: '0', label: 'Off' },
+              { value: '2', label: '2m' },
+              { value: '5', label: '5m' },
+              { value: '10', label: '10m' },
+            ]}
+          />
+        </Row>
         <Row title="Burn-in protection" desc="Shifts everything a few pixels every minute.">
           <Switch
             label="Pixel shift"

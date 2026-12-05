@@ -1,8 +1,14 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { AgentFeed, AgentKind, AgentRunStatus, LiveAgentSession } from '../../shared/types';
-import { parseClaudeJsonl, parseGenericJsonl } from '../../shared/agentLog';
+import { AgentFeed, AgentKind, AgentRunStatus, LiveAgentSession, VibecodeProgress } from '../../shared/types';
+import {
+  extractAntigravityVibecode,
+  extractClaudeVibecode,
+  parseAntigravityJsonl,
+  parseClaudeJsonl,
+  parseGenericJsonl,
+} from '../../shared/agentLog';
 
 export interface AgentMonitorPaths {
   antigravityBrainDir: string;
@@ -41,7 +47,7 @@ export class AgentMonitorService {
   private latestSessions: LiveAgentSession[] = [];
   private externalSessions = new Map<string, LiveAgentSession>();
   /** Transcript file behind each detected session, for the notch AI console feed. */
-  private sessionFiles = new Map<string, { file: string; format: 'claude' | 'generic' }>();
+  private sessionFiles = new Map<string, { file: string; format: 'claude' | 'antigravity' | 'generic' }>();
   private feedCache: { key: string; feed: AgentFeed } | null = null;
 
   constructor(
@@ -72,22 +78,39 @@ export class AgentMonitorService {
     return [...this.latestSessions];
   }
 
-  /** Readable tail (prompts, replies, tool calls) of the most recent session on disk. */
+  /** Readable tail (prompts, replies, tool calls) + structured VibecodeProgress of the most recent session on disk. */
   getFeed(maxLines = 40): AgentFeed {
     const top = this.latestSessions.find((s) => this.sessionFiles.has(s.id));
-    if (!top) return { label: '', sessionId: null, lines: [] };
+    if (!top) return { label: '', sessionId: null, lines: [], vibecode: null };
     const src = this.sessionFiles.get(top.id)!;
-    const key = `${top.id}:${top.updatedAt}`;
+    const key = `${top.id}:${top.updatedAt}:${top.status}`;
     if (this.feedCache?.key === key) return this.feedCache.feed;
     let lines: AgentFeed['lines'] = [];
+    let vibecode: VibecodeProgress | null = top.vibecode ?? null;
     try {
-      const rows = readTailLines(src.file, 96 * 1024);
-      lines =
-        src.format === 'claude' ? parseClaudeJsonl(rows, maxLines, top.updatedAt) : parseGenericJsonl(rows, maxLines, top.updatedAt);
+      const rows = readTailLines(src.file, 128 * 1024);
+      if (src.format === 'antigravity') {
+        lines = parseAntigravityJsonl(rows, maxLines, top.updatedAt);
+        vibecode = extractAntigravityVibecode(rows, {
+          status: top.status,
+          updatedAt: top.updatedAt,
+          fallbackProject: top.project,
+        });
+      } else if (src.format === 'claude') {
+        lines = parseClaudeJsonl(rows, maxLines, top.updatedAt);
+        vibecode = extractClaudeVibecode(rows, {
+          status: top.status,
+          updatedAt: top.updatedAt,
+          fallbackProject: top.project,
+        });
+      } else {
+        lines = parseGenericJsonl(rows, maxLines, top.updatedAt);
+      }
     } catch {
       lines = [];
     }
-    const feed: AgentFeed = { label: `${top.label} · ${top.project}`, sessionId: top.id, lines };
+    const label = vibecode ? `${vibecode.ideLabel} · ${vibecode.project}` : `${top.label} · ${top.project}`;
+    const feed: AgentFeed = { label, sessionId: top.id, lines, vibecode };
     this.feedCache = { key, feed };
     return feed;
   }
@@ -155,43 +178,60 @@ export class AgentMonitorService {
     let latestSummary = 'Active Antigravity session';
     let lastType = '';
     let lastSource = '';
+    let lastHasTools = false;
+    let vibecode: VibecodeProgress | null = null;
 
     try {
-      const lines = readTailLines(best.file);
+      const lines = readTailLines(best.file, 128 * 1024);
       for (let i = lines.length - 1; i >= 0; i--) {
         try {
           const obj = JSON.parse(lines[i]) as {
             source?: string;
             type?: string;
-            status?: string;
-            content?: unknown;
+            tool_calls?: unknown;
           };
           if (!lastType && obj.type) lastType = obj.type;
           if (!lastSource && obj.source) lastSource = obj.source;
-          if (typeof obj.content === 'string' && obj.content.trim().length > 4) {
-            latestSummary = cleanSnippet(obj.content);
+          if (obj.type === 'PLANNER_RESPONSE') {
+            lastHasTools = Boolean(obj.tool_calls);
             break;
           }
+          if (obj.type === 'USER_INPUT') break;
         } catch {
           // skip
         }
       }
+      const isWorkingGuess =
+        ageMs < 22_000 || lastType === 'USER_INPUT' || (ageMs < 90_000 && lastHasTools && lastType !== 'PLANNER_RESPONSE');
+      const statusGuess: AgentRunStatus = isWorkingGuess ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
+      vibecode = extractAntigravityVibecode(lines, {
+        status: statusGuess,
+        updatedAt: best.mtimeMs,
+        fallbackProject: best.id.slice(0, 8),
+        nowMs,
+      });
+      latestSummary = cleanSnippet(vibecode.focus || vibecode.latestReply || latestSummary);
     } catch {
       // ignore read failure
     }
 
-    const isWorking = ageMs < 18_000 || lastType === 'tool_call' || lastSource === 'user';
+    const isWorking =
+      ageMs < 22_000 ||
+      lastType === 'USER_INPUT' ||
+      (ageMs < 90_000 && (lastHasTools || vibecode?.latestCommand?.status === 'running'));
     const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
-    this.sessionFiles.set(`antigravity:${best.id}`, { file: best.file, format: 'generic' });
+    if (vibecode) vibecode.status = status;
+    this.sessionFiles.set(`antigravity:${best.id}`, { file: best.file, format: 'antigravity' });
 
     return {
       id: `antigravity:${best.id}`,
       agent: 'antigravity',
       label: 'Antigravity',
-      project: best.id.slice(0, 8),
+      project: vibecode?.project || best.id.slice(0, 8),
       status,
       latestSummary,
       updatedAt: best.mtimeMs,
+      vibecode,
     };
   }
 
@@ -265,16 +305,30 @@ export class AgentMonitorService {
     const isWorking = ageMs < 18_000 && (hasToolUse || lastRole === 'user');
     const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
     const prettyProject = best.project.split(/--|-/).filter(Boolean).slice(-1)[0] ?? 'workspace';
+    let vibecode: VibecodeProgress | null = null;
+    try {
+      const rows = readTailLines(best.file, 96 * 1024);
+      vibecode = extractClaudeVibecode(rows, {
+        status,
+        updatedAt: best.mtimeMs,
+        fallbackProject: prettyProject,
+        nowMs,
+      });
+      if (vibecode.focus) latestSummary = cleanSnippet(vibecode.focus);
+    } catch {
+      // ignore
+    }
     this.sessionFiles.set(`claude_code:${path.basename(best.file, '.jsonl')}`, { file: best.file, format: 'claude' });
 
     return {
       id: `claude_code:${path.basename(best.file, '.jsonl')}`,
       agent: 'claude_code',
       label: 'Claude Code',
-      project: prettyProject,
+      project: vibecode?.project || prettyProject,
       status,
       latestSummary,
       updatedAt: best.mtimeMs,
+      vibecode,
     };
   }
 

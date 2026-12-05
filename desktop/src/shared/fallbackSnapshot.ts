@@ -179,7 +179,7 @@ export const FALLBACK_SNAPSHOT: HubSnapshot = {
   notchModules: { ...DEFAULT_NOTCH_MODULES },
   recording: { active: false, startedAt: null },
   appearance: { ...DEFAULT_APPEARANCE },
-  agentFeed: { label: '', sessionId: null, lines: [] },
+  agentFeed: { label: '', sessionId: null, lines: [], vibecode: null },
   agentRuns: [],
   agentWorkspaces: [],
   defaultAgentCli: 'claude_code',

@@ -4,10 +4,8 @@ import {
   BatteryLow,
   BatteryMedium,
   CalendarClock,
-  Camera,
   ClipboardCheck,
   Check,
-  Code2,
   Copy,
   File,
   FileArchive,
@@ -17,13 +15,10 @@ import {
   FileText,
   FileVideo,
   FolderOpen,
-  Gauge,
   Image as ImageIcon,
   Link2,
-  MessageSquare,
   Mic,
   MicOff,
-  Monitor,
   Music2,
   Pause,
   Play,
@@ -32,20 +27,21 @@ import {
   QrCode,
   SkipBack,
   SkipForward,
-  Smartphone,
+  SlidersHorizontal,
+  Sparkles,
   Sun,
   Timer,
   Trash2,
-  Video,
   Volume1,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import type { ControlSection, HubSnapshot, HudEvent, TransferFileItem } from '../../shared/types';
-import { formatBytes, formatClock, formatShortHours } from '../utils/format';
-import { formatUntil, type LiveActivity } from './activity';
-import { MonevStrip } from './MonevCard';
+import { formatBytes, formatClock } from '../utils/format';
+import { formatUntil, isMonevDue, type LiveActivity } from './activity';
+import { useMonev } from './MonevCard';
+import { VibecodeHeroBody } from './VibecodeCard';
 
 const ICON = { strokeWidth: 1.6 } as const;
 
@@ -236,80 +232,201 @@ export function HudView({ event }: { event: HudEvent }) {
   );
 }
 
-/* ───────────────────────── Expanded: Home ───────────────────────── */
+/* ───────────────────────── Expanded: Wide Horizontal Bento Home ───────────────────────── */
 
 export function NotchHome({
   snapshot,
-  isRecording,
-  onToggleRecording,
+  heroFace,
+  onOpenAi,
   onAsk,
 }: {
   snapshot: HubSnapshot;
-  isRecording: boolean;
-  onToggleRecording: () => void;
+  heroFace: React.ReactNode;
+  onOpenAi: () => void;
   onAsk: () => void;
 }) {
-  const { media, lyrics } = snapshot;
-  const modules = snapshot.notchModules;
-  return (
-    <div className="px-4 pb-3.5 space-y-3">
-      {media.active ? <NowPlaying snapshot={snapshot} /> : <IdleGlance snapshot={snapshot} />}
+  const { media, lyrics, pomodoro } = snapshot;
+  const now = useTicker(true, 15_000);
+  const d = new Date(now);
+  const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const dateStr = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const agQuota = snapshot.ai.antigravityQuota?.remainingPercent ?? 100;
+  const isPlaying = media.active && media.status === 'playing';
+  const monevDueNow = snapshot.notchModules.monev && isMonevDue(snapshot.monev, now);
+  const monev = useMonev();
+  const anyWorking = snapshot.agents.some((a) => a.status === 'working');
 
-      {media.active && snapshot.showLyrics && lyrics.activeLineText && (
-        <div className="text-[12px] leading-snug text-zinc-300 truncate -mt-1">
-          <span className="text-zinc-100">{lyrics.activeLineText}</span>
-          {lyrics.nextLineText && <span className="text-zinc-600"> · {lyrics.nextLineText}</span>}
+  const controlMedia = (a: 'play_pause' | 'next' | 'prev') => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    void window.bubob?.mediaControl(a);
+  };
+
+  return (
+    <div className="px-3.5 pb-3.5 space-y-2">
+      <div className="grid grid-cols-[1.2fr_1fr] gap-2.5 items-stretch">
+        {/* Left Hero Bento Card: Glowing Bubob Mascot + Live Vibecoding Progress */}
+        <div className="rounded-[18px] bg-white/[0.045] ring-1 ring-inset ring-white/[0.07] p-3 flex items-center gap-3 min-h-[156px] min-w-0">
+          <div className="relative w-[70px] h-[70px] shrink-0 rounded-[20px] bg-[#0b0b0e] ring-1 ring-inset ring-white/[0.08] flex items-center justify-center">
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute -inset-1 rounded-[22px] blur-md transition-opacity duration-500 ${
+                anyWorking ? 'bg-orange-500/25 opacity-100' : 'bg-orange-500/12 opacity-70'
+              }`}
+            />
+            <span className="relative flex items-center justify-center">{heroFace}</span>
+          </div>
+
+          <VibecodeHeroBody snapshot={snapshot} onOpenAi={onOpenAi} onAsk={onAsk} />
+        </div>
+
+        {/* Right 2×2 Bento Tile Grid */}
+        <div className="grid grid-cols-2 grid-rows-2 gap-2.5 min-w-0">
+          {/* Tile 1: Spotify / Media */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => void window.bubob?.mediaControl('play_pause')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void window.bubob?.mediaControl('play_pause');
+              }
+            }}
+            title={media.active ? `${media.title} — click to ${isPlaying ? 'pause' : 'play'}` : 'Spotify / Media'}
+            className="group relative rounded-[16px] bg-white/[0.045] hover:bg-white/[0.075] ring-1 ring-inset ring-white/[0.06] px-2.5 py-2 flex items-center gap-2.5 min-w-0 cursor-pointer transition-colors"
+          >
+            <div className="relative w-9 h-9 rounded-[11px] shrink-0 overflow-hidden flex items-center justify-center bg-emerald-500/20 ring-1 ring-inset ring-emerald-400/30">
+              {media.active && media.thumbnailDataUrl ? (
+                <img src={media.thumbnailDataUrl} alt="" className="w-full h-full object-cover" />
+              ) : isPlaying ? (
+                <EqBars tone="white" size={14} />
+              ) : (
+                <Music2 className="w-4 h-4 text-emerald-400" {...ICON} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] font-semibold text-zinc-100 truncate leading-tight">
+                {media.active ? media.title || 'Playing' : 'Spotify'}
+              </div>
+              <div className="text-[10.5px] text-zinc-500 truncate mt-0.5 leading-tight">
+                {media.active ? media.artist || media.sourceApp || 'Music' : 'Music'}
+              </div>
+            </div>
+            {media.active && (
+              <div className="hidden group-hover:flex items-center gap-0.5 absolute right-1.5 bottom-1.5 rounded-full bg-black/80 px-1 py-0.5 ring-1 ring-white/10">
+                <button type="button" title="Previous" onClick={controlMedia('prev')} className="p-0.5 text-zinc-300 hover:text-white">
+                  <SkipBack className="w-3 h-3 fill-current" />
+                </button>
+                <button type="button" title={isPlaying ? 'Pause' : 'Play'} onClick={controlMedia('play_pause')} className="p-0.5 text-zinc-100 hover:text-white">
+                  {isPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                </button>
+                <button type="button" title="Next" onClick={controlMedia('next')} className="p-0.5 text-zinc-300 hover:text-white">
+                  <SkipForward className="w-3 h-3 fill-current" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Tile 2: Focus / Pomodoro */}
+          <button
+            type="button"
+            onClick={() => void window.bubob?.pomodoroAction('toggle')}
+            title={pomodoro.running ? 'Pause focus timer' : 'Start focus timer'}
+            className={`rounded-[16px] px-2.5 py-2 flex items-center gap-2.5 text-left min-w-0 transition-colors ring-1 ring-inset ${
+              pomodoro.running
+                ? 'bg-orange-500/[0.11] hover:bg-orange-500/[0.16] ring-orange-400/30'
+                : 'bg-white/[0.045] hover:bg-white/[0.075] ring-white/[0.06]'
+            }`}
+          >
+            <span
+              className={`w-9 h-9 rounded-full shrink-0 flex items-center justify-center ring-1 ring-inset ${
+                pomodoro.running
+                  ? 'bg-orange-500/20 ring-orange-400/40 text-orange-300'
+                  : 'bg-orange-500/[0.09] ring-orange-400/20 text-orange-300/90'
+              }`}
+            >
+              <Timer className="w-4 h-4" {...ICON} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-mono-num font-semibold text-zinc-100 leading-tight">
+                {formatClock(pomodoro.remainingSec)}
+              </div>
+              <div className="text-[10.5px] text-zinc-500 truncate mt-0.5 leading-tight">
+                {pomodoro.running ? 'Focusing' : 'Focus'}
+              </div>
+            </div>
+          </button>
+
+          {/* Tile 3: Clock & Date + Antigravity Quota */}
+          <button
+            type="button"
+            onClick={() => openCC('overview')}
+            title={`Overview · Antigravity 5h quota ${agQuota}%`}
+            className="rounded-[16px] bg-white/[0.045] hover:bg-white/[0.075] ring-1 ring-inset ring-white/[0.06] px-3 py-2 flex flex-col justify-center text-left min-w-0 transition-colors"
+          >
+            <div className="flex items-baseline justify-between gap-1.5">
+              <span className="text-[21px] leading-none font-semibold font-mono-num tracking-[-0.03em] text-zinc-50">
+                {timeStr}
+              </span>
+              <span
+                className={`text-[10px] font-mono-num font-medium shrink-0 ${
+                  agQuota <= 20 ? 'text-red-400' : agQuota <= 45 ? 'text-orange-300' : 'text-zinc-500'
+                }`}
+              >
+                {agQuota}%
+              </span>
+            </div>
+            <div className="mt-1 text-[10.5px] text-zinc-400 truncate leading-tight">{dateStr}</div>
+          </button>
+
+          {/* Tile 4: Settings (or Monev Due alert ONLY on non-holiday weekdays >= 17:00) */}
+          {monevDueNow ? (
+            <button
+              type="button"
+              disabled={monev.busy !== null}
+              onClick={() => void monev.run('generate_ai_and_fill', 'Monev drafted — check Chrome')}
+              title="Monev 17:00+ belum submit — klik untuk Fill with AI"
+              className="rounded-[16px] bg-orange-500/[0.11] hover:bg-orange-500/[0.17] ring-1 ring-inset ring-orange-400/35 px-2.5 py-2 flex items-center gap-2.5 text-left min-w-0 transition-colors disabled:opacity-60"
+            >
+              <span className="w-9 h-9 rounded-[11px] shrink-0 bg-orange-500/20 ring-1 ring-inset ring-orange-400/35 flex items-center justify-center text-orange-300">
+                {monev.busy ? <Sparkles className="w-4 h-4 animate-pulse" {...ICON} /> : <ClipboardCheck className="w-4 h-4" {...ICON} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-semibold text-orange-100 truncate leading-tight">
+                  {monev.busy ? 'Drafting…' : 'Monev'}
+                </div>
+                <div className="text-[10.5px] text-orange-300/80 truncate mt-0.5 leading-tight">
+                  {monev.message ? monev.message.text : 'Fill AI · 17:00+'}
+                </div>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openCC('notch')}
+              title="Open Control Center (colours, sound, standby, pairing)"
+              className="rounded-[16px] bg-white/[0.045] hover:bg-white/[0.075] ring-1 ring-inset ring-white/[0.06] px-2.5 py-2 flex items-center gap-2.5 text-left min-w-0 transition-colors"
+            >
+              <span className="w-9 h-9 rounded-[11px] shrink-0 bg-orange-500/18 ring-1 ring-inset ring-orange-400/25 flex items-center justify-center text-orange-300">
+                <SlidersHorizontal className="w-4 h-4" {...ICON} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-semibold text-zinc-100 truncate leading-tight">Settings</div>
+                <div className="text-[10.5px] text-zinc-500 truncate mt-0.5 leading-tight">Colours, sound</div>
+              </div>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Synced lyrics single-line ticker only when playing with synced lyrics */}
+      {isPlaying && snapshot.showLyrics && lyrics.activeLineText && (
+        <div className="px-1 text-[11px] leading-snug text-zinc-400 truncate flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+          <span className="text-zinc-200 truncate">{lyrics.activeLineText}</span>
+          {lyrics.nextLineText && <span className="text-zinc-600 truncate">· {lyrics.nextLineText}</span>}
         </div>
       )}
-
-      {modules.glances && <Glances snapshot={snapshot} />}
-
-      {modules.monev && <MonevStrip monev={snapshot.monev} />}
-
-      <div className="flex items-center justify-between pt-0.5">
-        <div className="flex items-center gap-1">
-          <QuickAction title="Screenshot to clipboard + phone" onClick={() => void window.bubob?.captureScreenshotFile()}>
-            <Camera className="w-[15px] h-[15px]" {...ICON} />
-          </QuickAction>
-          <QuickAction
-            title={isRecording ? 'Stop recording' : 'Record screen'}
-            active={isRecording}
-            tone="danger"
-            onClick={onToggleRecording}
-          >
-            <Video className="w-[15px] h-[15px]" {...ICON} />
-          </QuickAction>
-          <QuickAction
-            title="Mute microphone (Ctrl+Alt+M)"
-            active={snapshot.mic.muted}
-            tone="danger"
-            onClick={() => void window.bubob?.toggleMicMute()}
-          >
-            {snapshot.mic.muted ? <MicOff className="w-[15px] h-[15px]" {...ICON} /> : <Mic className="w-[15px] h-[15px]" {...ICON} />}
-          </QuickAction>
-          <QuickAction
-            title="Standby display (Ctrl+Alt+L)"
-            active={snapshot.standbyActive}
-            onClick={() => void window.bubob?.setStandbyMode()}
-          >
-            <Monitor className="w-[15px] h-[15px]" {...ICON} />
-          </QuickAction>
-          <QuickAction title="Ask Bubob about your screen (Alt+Shift+B)" onClick={onAsk}>
-            <MessageSquare className="w-[15px] h-[15px]" {...ICON} />
-          </QuickAction>
-        </div>
-        <button
-          type="button"
-          onClick={() => openCC('phone')}
-          title={snapshot.connectedPhones > 0 ? `${snapshot.connectedPhones} phone linked` : 'Pair a phone'}
-          className="inline-flex items-center gap-1.5 h-7 px-2 rounded-full text-[11px] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
-        >
-          <Smartphone className="w-3.5 h-3.5" {...ICON} />
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${snapshot.connectedPhones > 0 ? 'bg-emerald-400' : 'bg-zinc-600'}`}
-          />
-        </button>
-      </div>
     </div>
   );
 }
@@ -339,176 +456,6 @@ function QuickAction({
     >
       {children}
     </button>
-  );
-}
-
-function NowPlaying({ snapshot }: { snapshot: HubSnapshot }) {
-  const { media } = snapshot;
-  const isPlaying = media.status === 'playing';
-  const pct = media.durationSec > 0 ? Math.min(100, (media.positionSec / media.durationSec) * 100) : 0;
-  const control = (a: 'play_pause' | 'next' | 'prev') => void window.bubob?.mediaControl(a);
-
-  return (
-    <div className="flex items-center gap-3.5">
-      <div className="relative w-[58px] h-[58px] shrink-0">
-        {media.thumbnailDataUrl ? (
-          <>
-            <img
-              src={media.thumbnailDataUrl}
-              alt=""
-              aria-hidden="true"
-              className="absolute inset-1 w-[50px] h-[50px] rounded-[14px] object-cover blur-md opacity-60 scale-110"
-            />
-            <img
-              src={media.thumbnailDataUrl}
-              alt={media.title}
-              className={`relative w-[58px] h-[58px] rounded-[14px] object-cover ring-1 ring-white/10 transition-transform duration-500 ${
-                isPlaying ? 'scale-100' : 'scale-[0.92]'
-              }`}
-            />
-          </>
-        ) : (
-          <div className="w-[58px] h-[58px] rounded-[14px] bg-white/[0.06] flex items-center justify-center">
-            <Music2 className="w-5 h-5 text-zinc-500" {...ICON} />
-          </div>
-        )}
-      </div>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-[13px] font-medium text-zinc-50 truncate">{media.title || 'Unknown track'}</span>
-          {isPlaying && <EqBars size={10} />}
-        </div>
-        <div className="text-[12px] text-zinc-400 truncate">{media.artist || media.sourceApp}</div>
-        {media.durationSec > 0 && (
-          <div className="mt-2 flex items-center gap-2 font-mono-num text-[10px] text-zinc-500">
-            <span>{formatClock(media.positionSec)}</span>
-            <span className="flex-1 h-[3px] rounded-full bg-white/10 overflow-hidden">
-              <span
-                className={`block h-full rounded-full ${isPlaying ? 'bg-zinc-100' : 'bg-zinc-500'} progress-fill`}
-                style={{ width: `${pct}%` }}
-              />
-            </span>
-            <span>-{formatClock(Math.max(0, media.durationSec - media.positionSec))}</span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-0.5 shrink-0">
-        <button type="button" title="Previous" onClick={() => control('prev')} className="media-btn">
-          <SkipBack className="w-4 h-4 fill-current" strokeWidth={1.2} />
-        </button>
-        <button
-          type="button"
-          title={isPlaying ? 'Pause' : 'Play'}
-          onClick={() => control('play_pause')}
-          className="w-9 h-9 rounded-full bg-zinc-100 text-zinc-950 flex items-center justify-center hover:bg-white active:scale-90 transition-[transform,background-color] duration-150"
-        >
-          {isPlaying ? <Pause className="w-4 h-4 fill-current" strokeWidth={1} /> : <Play className="w-4 h-4 fill-current ml-0.5" strokeWidth={1} />}
-        </button>
-        <button type="button" title="Next" onClick={() => control('next')} className="media-btn">
-          <SkipForward className="w-4 h-4 fill-current" strokeWidth={1.2} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function IdleGlance({ snapshot }: { snapshot: HubSnapshot }) {
-  const now = useTicker(true, 15_000);
-  const d = new Date(now);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  const date = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-  const weather = snapshot.widgets.weather;
-  const nextEvent = [...snapshot.calendarEvents]
-    .filter((e) => e.startAt > now)
-    .sort((a, b) => a.startAt - b.startAt)[0];
-
-  return (
-    <div className="flex items-end justify-between gap-4">
-      <div>
-        <div className="font-display text-[38px] leading-none font-light tracking-[-0.03em] text-zinc-50 font-mono-num">
-          {time}
-        </div>
-        <div className="mt-1.5 text-[12px] text-zinc-400">{date}</div>
-      </div>
-      <div className="text-right min-w-0 pb-0.5">
-        {weather && (
-          <div className="text-[12px] text-zinc-300">
-            <span className="font-mono-num text-zinc-100">{Math.round(weather.tempC)}°</span>{' '}
-            <span className="text-zinc-500">{weather.condition}</span>
-          </div>
-        )}
-        {nextEvent && (
-          <div className="mt-0.5 text-[11px] text-zinc-500 truncate max-w-[200px]">
-            {new Date(nextEvent.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
-            {' · '}
-            <span className="text-zinc-300">{nextEvent.title}</span>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Glances({ snapshot }: { snapshot: HubSnapshot }) {
-  const ag = snapshot.ai.antigravityQuota?.remainingPercent ?? 100;
-  const working = snapshot.agents.find((a) => a.status === 'working');
-  const items: Array<{ key: string; icon: React.ReactNode; text: string; tone?: string; onClick: () => void; title: string }> = [
-    {
-      key: 'code',
-      icon: <Code2 className="w-3.5 h-3.5" {...ICON} />,
-      text: formatShortHours(snapshot.coding.todaySeconds),
-      tone: snapshot.coding.isCodingNow ? 'text-orange-300' : undefined,
-      onClick: () => openCC('overview'),
-      title: `Coding today · ${snapshot.coding.streakDays}d streak`,
-    },
-    {
-      key: 'quota',
-      icon: <Gauge className="w-3.5 h-3.5" {...ICON} />,
-      text: `${ag}%`,
-      tone: ag <= 20 ? 'text-red-300' : undefined,
-      onClick: () => openCC('overview'),
-      title: 'Antigravity 5h quota remaining',
-    },
-    {
-      key: 'pomo',
-      icon: <Timer className="w-3.5 h-3.5" {...ICON} />,
-      text: formatClock(snapshot.pomodoro.remainingSec),
-      tone: snapshot.pomodoro.running ? 'text-orange-300' : undefined,
-      onClick: () => void window.bubob?.pomodoroAction('toggle'),
-      title: snapshot.pomodoro.running ? 'Pause focus timer' : 'Start focus timer',
-    },
-  ];
-  if (working) {
-    items.push({
-      key: 'agent',
-      icon: <span className="w-1.5 h-1.5 rounded-full bg-orange-500 bubob-led-breathe" />,
-      text: shortAgent(working.label),
-      onClick: () => openCC('overview'),
-      title: working.latestSummary || `${working.label} is working`,
-    });
-  }
-
-  return (
-    <div className="flex items-center rounded-full bg-white/[0.045] ring-1 ring-inset ring-white/[0.06] h-8 px-1">
-      {items.map((it, idx) => (
-        <React.Fragment key={it.key}>
-          {idx > 0 && <span className="w-px h-3.5 bg-white/[0.08]" />}
-          <button
-            type="button"
-            title={it.title}
-            onClick={it.onClick}
-            className={`flex-1 min-w-0 h-6 inline-flex items-center justify-center gap-1.5 rounded-full text-[11.5px] font-mono-num hover:bg-white/[0.06] transition-colors ${
-              it.tone ?? 'text-zinc-300'
-            }`}
-          >
-            <span className="text-zinc-500 shrink-0 flex items-center">{it.icon}</span>
-            <span className="truncate">{it.text}</span>
-          </button>
-        </React.Fragment>
-      ))}
-    </div>
   );
 }
 
