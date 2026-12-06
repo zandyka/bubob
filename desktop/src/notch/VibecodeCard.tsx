@@ -114,21 +114,32 @@ export function VibecodeHeroBody({
       ? paneOverride
       : pickAutoPane(vibecode);
 
-  const visibleSteps = useMemo(() => {
+  const visibleSteps = (() => {
     if (vibecode.steps.length <= 3) return vibecode.steps;
     const activeAt = vibecode.steps.findIndex((s) => s.status === 'in_progress');
     if (activeAt <= 0) return vibecode.steps.slice(0, 3);
     if (activeAt >= vibecode.steps.length - 1) return vibecode.steps.slice(-3);
     return vibecode.steps.slice(activeAt - 1, activeAt + 2);
-  }, [vibecode.steps]);
+  })();
+
+  const heroDiffLines = (() => {
+    const all = vibecode.latestDiff?.lines ?? [];
+    if (all.length <= 3) return all;
+    const dels = all.filter((l) => l.kind === 'del');
+    const adds = all.filter((l) => l.kind === 'add');
+    if (dels.length > 0 && adds.length > 0) {
+      return [...dels.slice(0, 1), ...adds.slice(0, 2)];
+    }
+    return all.slice(0, 3);
+  })();
 
   return (
     <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
       {/* Row 1: LED + Project + IDE + Session Counter */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
               isWorking
                 ? 'bg-orange-400 bubob-led-breathe'
                 : vibecode.status === 'completed'
@@ -136,8 +147,8 @@ export function VibecodeHeroBody({
                   : 'bg-zinc-500'
             }`}
           />
-          <span className="text-[12.5px] font-semibold text-zinc-50 truncate">{vibecode.project}</span>
-          <span className="text-[11px] text-zinc-500 truncate">{vibecode.ideLabel}</span>
+          <span className="text-[11.5px] font-semibold text-zinc-50 truncate">{vibecode.project}</span>
+          <span className="text-[10px] text-zinc-500 truncate">{vibecode.ideLabel}</span>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -151,7 +162,7 @@ export function VibecodeHeroBody({
                     e.stopPropagation();
                     setPaneOverride(p.id);
                   }}
-                  className={`px-1.5 py-[1px] rounded text-[9.5px] font-mono-num transition-colors ${
+                  className={`px-1.5 py-[1px] rounded text-[9px] font-mono-num transition-colors ${
                     resolvedPane === p.id ? 'bg-white/[0.12] text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
                   }`}
                 >
@@ -168,12 +179,12 @@ export function VibecodeHeroBody({
                 e.stopPropagation();
                 setSessionIdx((i) => (i + 1) % sessions.length);
               }}
-              className="text-[10.5px] font-mono-num text-zinc-500 hover:text-zinc-200 px-1"
+              className="text-[10px] font-mono-num text-zinc-500 hover:text-zinc-200 px-0.5"
             >
               {safeIdx + 1}/{sessions.length}
             </button>
           ) : vibecode.workedSec > 0 ? (
-            <span className="text-[10px] font-mono-num text-zinc-500">{formatWorked(vibecode.workedSec)}</span>
+            <span className="text-[9.5px] font-mono-num text-zinc-500">{formatWorked(vibecode.workedSec)}</span>
           ) : null}
         </div>
       </div>
@@ -186,13 +197,13 @@ export function VibecodeHeroBody({
         className="flex items-center gap-1.5 text-left group min-w-0"
       >
         {resolvedPane === 'cmd' ? (
-          <Terminal className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.8} />
+          <Terminal className="w-3 h-3 text-zinc-400 shrink-0" strokeWidth={1.8} />
         ) : resolvedPane === 'steps' ? (
-          <ListChecks className="w-3.5 h-3.5 text-orange-400 shrink-0" strokeWidth={1.8} />
+          <ListChecks className="w-3 h-3 text-orange-400 shrink-0" strokeWidth={1.8} />
         ) : (
-          <GitBranch className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.8} />
+          <GitBranch className="w-3 h-3 text-zinc-400 shrink-0" strokeWidth={1.8} />
         )}
-        <span className="text-[12px] font-semibold text-zinc-100 group-hover:text-white truncate">
+        <span className="text-[11px] font-medium text-zinc-200 group-hover:text-white truncate">
           {vibecode.focus}
         </span>
       </button>
@@ -201,28 +212,28 @@ export function VibecodeHeroBody({
       <button
         type="button"
         onClick={onOpenAi}
-        className="w-full text-left rounded-xl bg-[#09090b] hover:bg-[#0c0c10] ring-1 ring-inset ring-white/[0.06] px-2.5 py-2 transition-colors overflow-hidden"
+        className="w-full text-left rounded-xl bg-[#09090b] hover:bg-[#0c0c10] ring-1 ring-inset ring-white/[0.06] px-2.5 py-1.5 transition-colors overflow-hidden"
       >
         {resolvedPane === 'diff' && vibecode.latestDiff ? (
           <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2 text-[10.5px] font-code">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-code leading-tight">
               <span className="text-sky-300/90 truncate">{vibecode.latestDiff.fileName}</span>
-              <span className="font-mono-num shrink-0 flex items-center gap-1">
+              <span className="font-mono-num shrink-0 flex items-center gap-1 text-[9.5px]">
                 {vibecode.totalAdded > 0 && <span className="text-emerald-400">+{vibecode.totalAdded}</span>}
                 {vibecode.totalRemoved > 0 && <span className="text-red-400">-{vibecode.totalRemoved}</span>}
               </span>
             </div>
-            <div className="space-y-0.5 font-code text-[10.5px] leading-[1.35]">
-              {vibecode.latestDiff.lines.slice(0, 3).map((ln, idx) => (
+            <div className="space-y-[2px] font-code text-[10px] leading-[1.3]">
+              {heroDiffLines.map((ln, idx) => (
                 <div
                   key={idx}
                   className={`px-1.5 py-[1px] rounded-[4px] truncate ${
                     ln.kind === 'del'
-                      ? 'bg-red-500/[0.15] text-red-300'
-                      : 'bg-emerald-500/[0.14] text-emerald-300'
+                      ? 'bg-red-500/[0.14] text-red-300/95'
+                      : 'bg-emerald-500/[0.13] text-emerald-300/95'
                   }`}
                 >
-                  <span className="opacity-75 mr-1">{ln.kind === 'del' ? '-' : '+'}</span>
+                  <span className="opacity-70 mr-1">{ln.kind === 'del' ? '-' : '+'}</span>
                   {ln.text}
                 </div>
               ))}
@@ -397,21 +408,21 @@ export function VibecodeDetailPanel({ vibecode }: { vibecode: VibecodeProgress |
       {/* Latest file diff card (Image 1 & Image 5) */}
       {vibecode.latestDiff && vibecode.latestDiff.lines.length > 0 && (
         <div className="rounded-xl bg-[#0c0c0f] ring-1 ring-inset ring-white/[0.06] overflow-hidden">
-          <div className="px-3 py-1.5 border-b border-white/[0.05] flex items-center justify-between text-[11px] font-code">
+          <div className="px-2.5 py-1 border-b border-white/[0.05] flex items-center justify-between text-[10.5px] font-code">
             <span className="text-sky-300 truncate">{vibecode.latestDiff.fileName}</span>
-            <span className="font-mono-num flex items-center gap-1.5 shrink-0">
+            <span className="font-mono-num flex items-center gap-1.5 shrink-0 text-[10px]">
               <span className="text-emerald-400">+{vibecode.latestDiff.added}</span>
               <span className="text-red-400">-{vibecode.latestDiff.removed}</span>
             </span>
           </div>
-          <div className="p-2 space-y-0.5 font-code text-[10.5px] leading-[1.35] bg-[#08080a]">
+          <div className="p-1.5 space-y-[2px] font-code text-[10.5px] leading-[1.35] bg-[#08080a]">
             {vibecode.latestDiff.lines.map((ln, idx) => (
               <div
                 key={idx}
-                className={`px-1.5 py-0.5 rounded-[4px] truncate ${
+                className={`px-1.5 py-[2px] rounded-[4px] truncate ${
                   ln.kind === 'del'
-                    ? 'bg-red-500/[0.15] text-red-300'
-                    : 'bg-emerald-500/[0.14] text-emerald-300'
+                    ? 'bg-red-500/[0.14] text-red-300'
+                    : 'bg-emerald-500/[0.13] text-emerald-300'
                 }`}
               >
                 <span className="opacity-70 mr-1">{ln.kind === 'del' ? '-' : '+'}</span>

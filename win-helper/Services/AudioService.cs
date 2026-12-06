@@ -29,7 +29,7 @@ internal interface IPolicyConfig
 
 public sealed class AudioService
 {
-    public object GetAudioState()
+    public object GetAudioState(bool includeApps = true)
     {
         using var enumerator = new MMDeviceEnumerator();
         MMDevice? device = null;
@@ -56,6 +56,7 @@ public sealed class AudioService
             var sessions = new List<object>();
             var seenPids = new HashSet<int>();
 
+            if (includeApps)
             try
             {
                 var sessionManager = device.AudioSessionManager;

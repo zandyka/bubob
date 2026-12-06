@@ -77,6 +77,122 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _index = idx);
   }
 
+  void _openRemoteAccessSheet(BuildContext context, RemoteController ctrl) {
+    final hostCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NexoColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        side: BorderSide(color: NexoColors.border),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final prof = ctrl.profile;
+          final hosts = prof?.allCandidateHosts ?? const <String>[];
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Remote access (beda jaringan / 4G / 5G)',
+                    style: TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14.5),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Tambahkan IP Tailscale PC (100.x.y.z) atau URL Cloudflare Tunnel (https://...) agar Bubob otomatis pindah jaringan saat kamu jauh dari Wi-Fi rumah.',
+                    style: TextStyle(color: NexoColors.textSecondary, fontSize: 12, height: 1.45),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: hostCtrl,
+                          keyboardType: TextInputType.url,
+                          style: NexoText.mono.copyWith(fontSize: 13),
+                          decoration: InputDecoration(
+                            hintText: '100.x.y.z atau https://...',
+                            hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 12.5),
+                            filled: true,
+                            fillColor: NexoColors.bg,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: NexoColors.border),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () async {
+                          final v = hostCtrl.text.trim();
+                          if (v.isEmpty) return;
+                          await ctrl.saveRemoteHost(v);
+                          hostCtrl.clear();
+                          setSheetState(() {});
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: NexoColors.textPrimary,
+                          foregroundColor: NexoColors.bg,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: const Text('Simpan', style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                  if (hosts.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    const Text('Alamat tersimpan (auto-failover)', style: NexoText.sectionLabel),
+                    const SizedBox(height: 6),
+                    for (final h in hosts)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          children: [
+                            Icon(
+                              h == prof?.host ? Icons.check_circle_rounded : Icons.language_rounded,
+                              size: 15,
+                              color: h == prof?.host ? NexoColors.success : NexoColors.textMuted,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                h,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: NexoText.mono.copyWith(fontSize: 12, color: NexoColors.textPrimary),
+                              ),
+                            ),
+                            if (h != prof?.host)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close_rounded, size: 16, color: NexoColors.textMuted),
+                                onPressed: () async {
+                                  await ctrl.removeFallbackHost(h);
+                                  setSheetState(() {});
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(hostCtrl.dispose);
+  }
+
   @override
   Widget build(BuildContext context) {
     final header = context.select<
@@ -186,6 +302,11 @@ class _HomeShellState extends State<HomeShell> {
                       side: const BorderSide(color: NexoColors.border),
                     ),
                     onSelected: (val) {
+                      if (val == 'remote') {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _openRemoteAccessSheet(context, ctrl);
+                        });
+                      }
                       if (val == 'unpair') {
                         // Wait for PopupMenuRoute to finish popping before swapping root HomeShell
                         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -197,6 +318,10 @@ class _HomeShellState extends State<HomeShell> {
                       if (val == 'reconnect') ctrl.connect();
                     },
                     itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'remote',
+                        child: Text('Remote access (beda jaringan)', style: TextStyle(fontSize: 13, color: NexoColors.textPrimary)),
+                      ),
                       PopupMenuItem(
                         value: 'reconnect',
                         child: Text('Reconnect', style: TextStyle(fontSize: 13, color: NexoColors.textPrimary)),

@@ -27,10 +27,10 @@
   font-feature-settings: 'tnum' 1;
 }
 
-/* Real code (commands, paths, agent tool calls) is the only place for mono. */
+/* Real code (commands, paths, agent tool calls) — keep font-size unstyled so Tailwind text-[*] utilities always win. */
 .font-code {
   font-family: 'Cascadia Code', Consolas, monospace;
-  font-size: 0.95em;
+  font-weight: 400;
 }
 
 /* Fraunces with the SOFT axis maxed: a warm, slightly bouncy serif for clocks and titles. */
@@ -168,11 +168,7 @@
   75% { transform: translateY(-1.2px) rotate(3deg); }
 }
 .face-breathe {
-  animation: face-breathe 3.6s ease-in-out infinite;
-}
-@keyframes face-breathe {
-  0%, 100% { opacity: 0.55; transform: translateY(0); }
-  50% { opacity: 0.9; transform: translateY(0.6px); }
+  opacity: 0.68;
 }
 .face-dizzy {
   transform-box: fill-box;

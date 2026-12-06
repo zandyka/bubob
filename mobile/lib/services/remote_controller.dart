@@ -165,13 +165,14 @@ class RemoteController extends ChangeNotifier {
     Exception? lastErr;
     for (final host in hosts) {
       try {
-        await pairManual(host: host, port: port, pin: pin, deviceName: deviceName);
+        final others = hosts.where((h) => h != host).toList();
+        await pairManual(host: host, port: port, pin: pin, deviceName: deviceName, fallbackHosts: others);
         return;
       } catch (e) {
         lastErr = Exception(e.toString());
       }
     }
-    throw lastErr ?? Exception('Could not reach PC over Wi-Fi');
+    throw lastErr ?? Exception('Could not reach PC over Wi-Fi or Tailscale');
   }
 
   Future<void> pairManual({
@@ -179,16 +180,18 @@ class RemoteController extends ChangeNotifier {
     required int port,
     required String pin,
     String deviceName = 'Android Phone',
+    List<String> fallbackHosts = const [],
   }) async {
-    final cleanHost = host.trim();
-    final uri = Uri.parse('http://$cleanHost:$port/api/pair');
+    final cleanHost = host.trim().replaceAll(RegExp(r'/+$'), '');
+    final httpBase = buildBubobHttpBase(cleanHost, port);
+    final uri = Uri.parse('$httpBase/api/pair');
     final res = await http
         .post(
           uri,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'pin': pin.trim(), 'deviceName': deviceName}),
         )
-        .timeout(const Duration(seconds: 6));
+        .timeout(const Duration(seconds: 7));
 
     if (res.statusCode != 200) {
       final err = _extractError(res.body) ?? 'Pairing failed (${res.statusCode})';
@@ -201,6 +204,7 @@ class RemoteController extends ChangeNotifier {
       port: port,
       token: data['token'] as String,
       pcName: (data['pcName'] as String?) ?? 'Windows PC',
+      fallbackHosts: fallbackHosts,
     );
 
     final prefs = await SharedPreferences.getInstance();
@@ -208,6 +212,43 @@ class RemoteController extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
     await connect();
+  }
+
+  /// Add or update a remote host (Tailscale 100.x.y.z IP or https:// tunnel URL) for cross-network failover.
+  Future<void> saveRemoteHost(String remoteHost) async {
+    final prof = _profile;
+    if (prof == null) return;
+    final clean = remoteHost.trim().replaceAll(RegExp(r'/+$'), '');
+    if (clean.isEmpty) return;
+    final merged = <String>[
+      for (final h in prof.allCandidateHosts)
+        if (h.toLowerCase() != clean.toLowerCase()) h,
+      clean,
+    ];
+    final next = prof.copyWith(
+      fallbackHosts: merged.where((h) => h.toLowerCase() != prof.host.toLowerCase()).toList(),
+    );
+    _profile = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_profileKey, jsonEncode(next.toJson()));
+    notifyListeners();
+    if (!_connected) {
+      await connect();
+    }
+  }
+
+  Future<void> removeFallbackHost(String hostToRemove) async {
+    final prof = _profile;
+    if (prof == null) return;
+    final next = prof.copyWith(
+      fallbackHosts: prof.fallbackHosts
+          .where((h) => h.toLowerCase() != hostToRemove.toLowerCase())
+          .toList(),
+    );
+    _profile = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_profileKey, jsonEncode(next.toJson()));
+    notifyListeners();
   }
 
   Future<void> unpair() async {
@@ -230,15 +271,44 @@ class RemoteController extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    try {
-      final channel = WebSocketChannel.connect(Uri.parse(prof.wsUrl));
-      _channel = channel;
-      await channel.ready.timeout(const Duration(seconds: 5));
+    final candidates = prof.allCandidateHosts;
+    WebSocketChannel? connectedChannel;
+    String? activeHost;
+
+    for (final candidate in candidates) {
+      if (_disposed) return;
+      WebSocketChannel? attempt;
+      try {
+        final wsUrl = buildBubobWsUrl(candidate, prof.port, prof.token);
+        attempt = WebSocketChannel.connect(Uri.parse(wsUrl));
+        await attempt.ready.timeout(Duration(seconds: candidates.length > 1 ? 4 : 5));
+        connectedChannel = attempt;
+        activeHost = candidate;
+        break;
+      } catch (_) {
+        try {
+          attempt?.sink.close();
+        } catch (_) {}
+      }
+    }
+
+    if (connectedChannel != null && activeHost != null) {
+      // Promote working host (e.g. Tailscale/HTTPS when away from home Wi-Fi) while keeping all fallbacks
+      if (activeHost != prof.host) {
+        final updated = prof.copyWith(
+          host: activeHost,
+          fallbackHosts: candidates.where((h) => h != activeHost).toList(),
+        );
+        _profile = updated;
+        unawaited(SharedPreferences.getInstance().then((p) => p.setString(_profileKey, jsonEncode(updated.toJson()))));
+      }
+
+      _channel = connectedChannel;
       _connected = true;
       _connecting = false;
       notifyListeners();
 
-      _wsSub = channel.stream.listen(
+      _wsSub = connectedChannel.stream.listen(
         _handleWsMessage,
         onError: (err) {
           _connected = false;
@@ -272,10 +342,10 @@ class RemoteController extends ChangeNotifier {
       if (pendingScreen != null) {
         _sendWs('screen_start', pendingScreen);
       }
-    } catch (e) {
+    } else {
       _connected = false;
       _connecting = false;
-      _lastError = 'Cannot reach ${prof.host}:${prof.port}';
+      _lastError = 'Cannot reach ${prof.host}';
       notifyListeners();
       _scheduleReconnect();
     }

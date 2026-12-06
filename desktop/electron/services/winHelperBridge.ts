@@ -164,8 +164,8 @@ export class WinHelperBridge {
     return this.call<ProcessInfo[]>('telemetry.processes', { limit });
   }
 
-  getAudioState(): Promise<AudioState> {
-    return this.call<AudioState>('audio.get');
+  getAudioState(includeApps = true): Promise<AudioState> {
+    return this.call<AudioState>('audio.get', { includeApps });
   }
 
   getAudioDevices(): Promise<AudioDevicesState> {

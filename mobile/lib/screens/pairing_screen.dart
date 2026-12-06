@@ -167,7 +167,7 @@ class _PairingScreenState extends State<PairingScreen> {
               const SizedBox(height: 28),
               const Divider(color: NexoColors.borderSubtle, height: 1),
               const SizedBox(height: 18),
-              const Text('Manual / Tailscale connection', style: NexoText.sectionLabel),
+              const Text('Manual / Tailscale / Remote HTTPS', style: NexoText.sectionLabel),
               const SizedBox(height: 12),
 
               Row(
@@ -177,8 +177,8 @@ class _PairingScreenState extends State<PairingScreen> {
                     child: TextField(
                       controller: _hostCtrl,
                       keyboardType: TextInputType.url,
-                      style: NexoText.mono.copyWith(fontSize: 14),
-                      decoration: _inputDecoration('192.168.1.12'),
+                      style: NexoText.mono.copyWith(fontSize: 13.5),
+                      decoration: _inputDecoration('192.168.1.12 / 100.x.y.z / https://...'),
                     ),
                   ),
                   const SizedBox(width: 10),

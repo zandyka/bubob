@@ -1,24 +1,72 @@
+String buildBubobHttpBase(String rawHost, int port) {
+  final h = rawHost.trim().replaceAll(RegExp(r'/+$'), '');
+  if (h.startsWith('https://') || h.startsWith('http://')) {
+    return h;
+  }
+  return 'http://$h:$port';
+}
+
+String buildBubobWsUrl(String rawHost, int port, String token) {
+  final base = buildBubobHttpBase(rawHost, port);
+  final wsBase = base.startsWith('https://')
+      ? 'wss://${base.substring(8)}'
+      : base.startsWith('http://')
+          ? 'ws://${base.substring(7)}'
+          : 'ws://$base';
+  return '$wsBase/ws?token=$token';
+}
+
 class PcProfile {
   final String host;
   final int port;
   final String token;
   final String pcName;
+  final List<String> fallbackHosts;
 
   const PcProfile({
     required this.host,
     required this.port,
     required this.token,
     required this.pcName,
+    this.fallbackHosts = const [],
   });
 
-  String get httpBase => 'http://$host:$port';
-  String get wsUrl => 'ws://$host:$port/ws?token=$token';
+  String get httpBase => buildBubobHttpBase(host, port);
+  String get wsUrl => buildBubobWsUrl(host, port, token);
+
+  /// Deduplicated list of primary + fallback addresses (e.g. Wi-Fi LAN + Tailscale 100.x + HTTPS tunnel).
+  List<String> get allCandidateHosts {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final raw in [host, ...fallbackHosts]) {
+      final clean = raw.trim().replaceAll(RegExp(r'/+$'), '');
+      if (clean.isEmpty) continue;
+      if (seen.add(clean.toLowerCase())) out.add(clean);
+    }
+    return out;
+  }
+
+  PcProfile copyWith({
+    String? host,
+    int? port,
+    String? token,
+    String? pcName,
+    List<String>? fallbackHosts,
+  }) =>
+      PcProfile(
+        host: host ?? this.host,
+        port: port ?? this.port,
+        token: token ?? this.token,
+        pcName: pcName ?? this.pcName,
+        fallbackHosts: fallbackHosts ?? this.fallbackHosts,
+      );
 
   Map<String, dynamic> toJson() => {
         'host': host,
         'port': port,
         'token': token,
         'pcName': pcName,
+        'fallbackHosts': fallbackHosts,
       };
 
   factory PcProfile.fromJson(Map<String, dynamic> json) => PcProfile(
@@ -26,6 +74,7 @@ class PcProfile {
         port: (json['port'] as num?)?.toInt() ?? 47821,
         token: (json['token'] ?? '') as String,
         pcName: (json['pcName'] ?? 'Windows PC') as String,
+        fallbackHosts: ((json['fallbackHosts'] as List?) ?? []).map((e) => e.toString()).toList(),
       );
 }
 

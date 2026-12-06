@@ -8,9 +8,15 @@ export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+export function isTailscaleIp(ip: string): boolean {
+  const parts = ip.split('.').map(Number);
+  return parts.length === 4 && parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127;
+}
+
 export function getLanAddresses(): string[] {
   const nets = os.networkInterfaces();
-  const preferred: string[] = [];
+  const lanPreferred: string[] = [];
+  const tailscaleAddrs: string[] = [];
   const fallback: string[] = [];
 
   for (const [name, list] of Object.entries(nets)) {
@@ -18,22 +24,23 @@ export function getLanAddresses(): string[] {
     const lower = name.toLowerCase();
     for (const addr of list) {
       if (addr.family !== 'IPv4' || addr.internal) continue;
-      // Prioritize real Wi-Fi / Ethernet over virtual adapters (WSL/Hyper-V/Docker)
-      if (
+      if (lower.includes('tailscale') || isTailscaleIp(addr.address)) {
+        tailscaleAddrs.push(addr.address);
+      } else if (
         lower.includes('wi-fi') ||
         lower.includes('wifi') ||
         lower.includes('wlan') ||
-        lower.includes('ethernet') ||
-        lower.includes('tailscale')
+        lower.includes('ethernet')
       ) {
-        preferred.push(addr.address);
+        lanPreferred.push(addr.address);
       } else if (!addr.address.startsWith('169.254.')) {
         fallback.push(addr.address);
       }
     }
   }
 
-  const combined = [...new Set([...preferred, ...fallback])];
+  // LAN first for instant local Wi-Fi, followed immediately by Tailscale 100.x for automatic cross-network failover
+  const combined = [...new Set([...lanPreferred, ...tailscaleAddrs, ...fallback])];
   return combined.length > 0 ? combined : ['127.0.0.1'];
 }
 

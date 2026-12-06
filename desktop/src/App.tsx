@@ -289,12 +289,12 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
         const nx = Math.max(-1, Math.min(1, off.dx / 520));
         const ny = Math.max(-1, Math.min(1, (off.dy - 40) / 360));
         setLook((prev) =>
-          Math.abs(prev.x - nx) < 0.06 && Math.abs(prev.y - ny) < 0.06 ? prev : { x: nx, y: ny },
+          Math.abs(prev.x - nx) < 0.08 && Math.abs(prev.y - ny) < 0.08 ? prev : { x: nx, y: ny },
         );
       } finally {
         inFlight = false;
       }
-    }, 200);
+    }, 280);
     return () => {
       alive = false;
       window.clearInterval(id);

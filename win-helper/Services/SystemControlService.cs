@@ -11,6 +11,8 @@ public sealed class SystemControlService
 
     private string _cachedPowerMode = "balanced";
     private long _powerModeCachedAtMs;
+    private bool _cachedObsRunning;
+    private long _obsCachedAtMs;
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -36,7 +38,13 @@ public sealed class SystemControlService
     public object GetQuickState()
     {
         var powerMode = ReadActivePowerMode();
-        var obsRunning = IsProcessRunning("obs64") || IsProcessRunning("obs32");
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (nowMs - _obsCachedAtMs > 15_000)
+        {
+            _cachedObsRunning = IsProcessRunning("obs64") || IsProcessRunning("obs32");
+            _obsCachedAtMs = nowMs;
+        }
+        var obsRunning = _cachedObsRunning;
         var (fullscreenApp, isFullscreen) = DetectFullscreenApp();
         var nightLight = IsNightLightEnabled();
 
@@ -107,7 +115,7 @@ public sealed class SystemControlService
     private string ReadActivePowerMode()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (_powerModeCachedAtMs > 0 && now - _powerModeCachedAtMs < 15_000)
+        if (_powerModeCachedAtMs > 0 && now - _powerModeCachedAtMs < 60_000)
         {
             return _cachedPowerMode;
         }

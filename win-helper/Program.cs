@@ -63,7 +63,7 @@ public static class Program
                     "window.active" => windowTracker.GetActiveWindow(),
                     "telemetry.get" => telemetry.GetTelemetry(),
                     "telemetry.processes" => telemetry.GetTopProcesses(GetInt(p, hasParams, "limit", 8)),
-                    "audio.get" => audio.GetAudioState(),
+                    "audio.get" => audio.GetAudioState(GetBool(p, hasParams, "includeApps", true)),
                     "audio.devices" => audio.GetDevices(),
                     "audio.device.set" => audio.SetDefaultDevice(GetString(p, hasParams, "deviceId", string.Empty)),
                     "audio.mic.get" => audio.GetMicState(),

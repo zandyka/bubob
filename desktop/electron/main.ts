@@ -66,9 +66,10 @@ import { LocalStorageService } from './services/storage';
 import { WidgetDataService } from './services/widgetDataService';
 import { WinHelperBridge } from './services/winHelperBridge';
 
-// Wide enough for the Horizontal Bento Home Notch (636px × 1.12 roomy scale + ears).
-const ISLAND_CANVAS_WIDTH = 760;
-const ISLAND_CANVAS_HEIGHT = 760;
+// Wide enough for the Horizontal Bento Home Notch (636px × 1.12 roomy scale + ears),
+// and tight vertically (460px instead of 760px) to cut Windows DWM transparent compositing cost by ~40%.
+const ISLAND_CANVAS_WIDTH = 740;
+const ISLAND_CANVAS_HEIGHT = 460;
 
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
@@ -1867,22 +1868,52 @@ async function bootstrap(): Promise<void> {
     }
   }, 1800);
 
-  // Polling Loop 3: Telemetry, Media + Synced Lyrics, Mic/Call state, System Quick (every 2.5s)
+  // Polling Loop 3: Telemetry, Media + Synced Lyrics, Mic/Call state, System Quick (every 3s)
+  // Demand-driven: skips heavy process/NIC/WMI/audio-device scans unless a phone, Control Center, Standby, Overlay, or Fullscreen Game Strip needs them!
   let tickCount = 0;
   let lastMediaKey = '';
   let lastLyricsKey = '';
   let lastMicKey = '';
+  let lastQuickKey = '';
   setInterval(async () => {
     tickCount++;
     try {
-      const [tel, media] = await Promise.all([
-        winHelper.getTelemetry(),
-        winHelper.getNowPlaying(),
-      ]);
-      sendHud(diffBatteryHud(latestTelemetry, tel));
-      latestTelemetry = tel;
+      const hasPhone = apiServer.getConnectedCount() > 0;
+      const hasRichUi =
+        hasPhone ||
+        Boolean(controlWindow && !controlWindow.isDestroyed() && controlWindow.isVisible()) ||
+        Boolean(standbyWindow && !standbyWindow.isDestroyed() && standbyWindow.isVisible()) ||
+        Boolean(overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible());
+      const needsTelemetry = hasRichUi || latestSystemQuick.isFullscreen;
+
+      let changedForNotch = false;
+
+      if (needsTelemetry) {
+        const tel = await winHelper.getTelemetry();
+        sendHud(diffBatteryHud(latestTelemetry, tel));
+        latestTelemetry = tel;
+      } else if (tickCount % 5 === 1) {
+        // Light battery-only/telemetry check every 15s when completely idle on desktop
+        const tel = await winHelper.getTelemetry();
+        sendHud(diffBatteryHud(latestTelemetry, tel));
+        latestTelemetry = tel;
+      }
+
+      const media = await winHelper.getNowPlaying();
+      const mediaKey = `${media.active}:${media.status}:${media.title}:${media.artist}:${Math.floor(media.positionSec / 3)}`;
       latestMedia = media;
       const lyrics = lyricsService.updateForMedia(media);
+      const lyricsKey = `${lyrics.trackKey}:${lyrics.activeLineIndex}:${lyrics.activeLineText}`;
+      if (mediaKey !== lastMediaKey) {
+        lastMediaKey = mediaKey;
+        changedForNotch = true;
+        if (hasPhone) apiServer.broadcast('media', latestMedia);
+      }
+      if (lyricsKey !== lastLyricsKey) {
+        lastLyricsKey = lyricsKey;
+        changedForNotch = true;
+        if (hasPhone) apiServer.broadcast('lyrics', lyrics);
+      }
 
       if (tickCount % 2 === 1) {
         const micRaw = await winHelper.getMicState();
@@ -1890,16 +1921,28 @@ async function bootstrap(): Promise<void> {
           ...micRaw,
           callStartedAt: micRaw.inUse ? (latestMic.callStartedAt ?? Date.now()) : null,
         };
+        const micKey = `${latestMic.muted}:${latestMic.inUse}:${latestMic.volume}`;
+        if (micKey !== lastMicKey) {
+          lastMicKey = micKey;
+          changedForNotch = true;
+          if (hasPhone) apiServer.broadcast('mic', latestMic);
+        }
       }
+
       if (tickCount % 3 === 1) {
-        const [procs, sysQuick] = await Promise.all([
-          winHelper.getTopProcesses(6),
-          winHelper.getSystemQuickState(),
-        ]);
-        latestProcesses = procs;
+        const sysQuick = await winHelper.getSystemQuickState();
         latestSystemQuick = { ...sysQuick, focusAssist: latestSystemQuick.focusAssist };
+        const quickKey = `${sysQuick.isFullscreen}:${sysQuick.fullscreenApp ?? ''}:${sysQuick.powerMode}`;
+        if (quickKey !== lastQuickKey) {
+          lastQuickKey = quickKey;
+          changedForNotch = true;
+        }
+        if (hasRichUi) {
+          latestProcesses = await winHelper.getTopProcesses(6);
+        }
       }
-      if (tickCount % 6 === 1) {
+
+      if (hasRichUi && tickCount % 6 === 1) {
         const [bright, devices, waveOuts] = await Promise.all([
           winHelper.getBrightness(),
           winHelper.getAudioDevices(),
@@ -1911,31 +1954,19 @@ async function bootstrap(): Promise<void> {
         latestWaveOutDevices = waveOuts;
       }
 
-      pushSnapshotToUi();
-      if (apiServer.getConnectedCount() > 0) {
+      if (hasRichUi || changedForNotch || latestSystemQuick.isFullscreen) {
+        pushSnapshotToUi();
+      }
+      if (hasPhone) {
         apiServer.broadcast('telemetry', latestTelemetry);
-        const mediaKey = `${media.active}:${media.status}:${media.title}:${media.artist}:${Math.floor(media.positionSec / 3)}`;
-        if (mediaKey !== lastMediaKey) {
-          lastMediaKey = mediaKey;
-          apiServer.broadcast('media', latestMedia);
-        }
-        const lyricsKey = `${lyrics.trackKey}:${lyrics.activeLineIndex}:${lyrics.activeLineText}`;
-        if (lyricsKey !== lastLyricsKey) {
-          lastLyricsKey = lyricsKey;
-          apiServer.broadcast('lyrics', lyrics);
-        }
-        const micKey = `${latestMic.muted}:${latestMic.inUse}:${latestMic.volume}`;
-        if (micKey !== lastMicKey) {
-          lastMicKey = micKey;
-          apiServer.broadcast('mic', latestMic);
-        }
       }
     } catch {
       // Ignore transient poll errors
     }
-  }, 2500);
+  }, 3000);
 
-  // Polling Loop 3b: Master volume watcher for the notch HUD (every 1s).
+  // Polling Loop 3b: Ultra-fast master volume watcher for the notch HUD (every 1.2s).
+  // Skips expensive per-app COM audio session & Process.GetProcessById enumeration unless a phone or Control Center is open!
   let audioPollInFlight = false;
   let audioTick = 0;
   let lastAudioKey = '';
@@ -1943,11 +1974,14 @@ async function bootstrap(): Promise<void> {
     if (audioPollInFlight) return;
     audioPollInFlight = true;
     try {
-      const audio = await winHelper.getAudioState();
+      const hasPhone = apiServer.getConnectedCount() > 0;
+      const ccOpen = Boolean(controlWindow && !controlWindow.isDestroyed() && controlWindow.isVisible());
+      const wantApps = (hasPhone || ccOpen) && audioTick % 4 === 0;
+      const audio = await winHelper.getAudioState(wantApps);
       sendHud(diffAudioHud(latestAudio, audio));
-      latestAudio = audio;
+      latestAudio = wantApps ? audio : { ...audio, apps: latestAudio.apps };
       audioTick++;
-      if (audioTick % 5 === 0 && apiServer.getConnectedCount() > 0) {
+      if (wantApps && hasPhone) {
         const audioKey = `${audio.masterVolume}:${audio.masterMuted}:${audio.apps.length}`;
         if (audioKey !== lastAudioKey) {
           lastAudioKey = audioKey;
@@ -1959,7 +1993,7 @@ async function bootstrap(): Promise<void> {
     } finally {
       audioPollInFlight = false;
     }
-  }, 1000);
+  }, 1200);
 
   // Polling Loop 4: AI logs & Site Monitors (every 30s)
   setInterval(async () => {

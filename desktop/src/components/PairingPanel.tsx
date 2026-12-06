@@ -146,10 +146,28 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voi
             </div>
           ))}
           {info && info.allHosts.length > 1 && (
-            <Row title="Other addresses" desc="Try these if the phone can't reach the first one.">
-              <span className="text-[12px] font-mono-num text-zinc-400">{info.allHosts.slice(1).join(' · ')}</span>
+            <Row title="All addresses (auto-included in QR)" desc="Android saves all of these and auto-switches between Wi-Fi & Tailscale.">
+              <span className="text-[12px] font-mono-num text-zinc-400">{info.allHosts.join(' · ')}</span>
             </Row>
           )}
+          <Row
+            title="Remote access (beda jaringan / 4G / 5G)"
+            desc={
+              info?.allHosts.some((h) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h))
+                ? 'Tailscale aktif! Scan ulang QR atau tambahkan IP 100.x di menu HP agar HP otomatis terhubung dari mana saja.'
+                : 'Install Tailscale gratis di laptop & HP (akun sama), atau pakai Cloudflare Tunnel (https://...) lalu masukkan di menu HP → Remote access.'
+            }
+          >
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11.5px] font-mono-num shrink-0 ${
+                info?.allHosts.some((h) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h))
+                  ? 'text-emerald-400'
+                  : 'text-zinc-500'
+              }`}
+            >
+              {info?.allHosts.some((h) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) ? 'Tailscale ready' : 'LAN only'}
+            </span>
+          </Row>
         </Group>
 
         <Group
