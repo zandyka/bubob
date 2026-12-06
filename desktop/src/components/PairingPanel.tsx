@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Mic, MonitorSmartphone, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
-import type { AppSettings, PairedDevice, PairingInfo, VoiceIntercomState } from '../../shared/types';
+import type { AppSettings, PairedDevice, PairingInfo, RelayStatus, VoiceIntercomState } from '../../shared/types';
+import { RelaySection } from '../control/RelaySection';
 import { Group, Row, ghostBtn, inputCls, primaryBtn } from '../control/ui';
 
 interface PairingPanelProps {
   connectedPhones: number;
   voiceIntercom: VoiceIntercomState;
+  relayStatus: RelayStatus;
 }
 
 /** Both directions of screen sharing between this PC and the paired phone. */
@@ -81,7 +83,7 @@ function PhoneMirror() {
   );
 }
 
-export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voiceIntercom }) => {
+export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voiceIntercom, relayStatus }) => {
   const [info, setInfo] = useState<PairingInfo | null>(null);
   const [devices, setDevices] = useState<Array<Omit<PairedDevice, 'tokenHash'>>>([]);
   const [loading, setLoading] = useState(true);
@@ -151,24 +153,24 @@ export const PairingPanel: React.FC<PairingPanelProps> = ({ connectedPhones, voi
             </Row>
           )}
           <Row
-            title="Remote access (beda jaringan / 4G / 5G)"
+            title="Away from home Wi-Fi"
             desc={
-              info?.allHosts.some((h) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h))
-                ? 'Tailscale aktif! Scan ulang QR atau tambahkan IP 100.x di menu HP agar HP otomatis terhubung dari mana saja.'
-                : 'Install Tailscale gratis di laptop & HP (akun sama), atau pakai Cloudflare Tunnel (https://...) lalu masukkan di menu HP → Remote access.'
+              info?.relayIncluded
+                ? 'This code also carries your encrypted relay keys — the phone will reach this PC from any network.'
+                : 'Set up “Connect from anywhere” below so the phone works on 4G/5G or another Wi-Fi, no Tailscale needed.'
             }
           >
             <span
-              className={`inline-flex items-center gap-1.5 text-[11.5px] font-mono-num shrink-0 ${
-                info?.allHosts.some((h) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h))
-                  ? 'text-emerald-400'
-                  : 'text-zinc-500'
+              className={`inline-flex items-center gap-1.5 text-[11.5px] shrink-0 ${
+                info?.relayIncluded ? 'text-emerald-400' : 'text-zinc-500'
               }`}
             >
-              {info?.allHosts.some((h) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) ? 'Tailscale ready' : 'LAN only'}
+              {info?.relayIncluded ? 'Anywhere' : 'Same Wi-Fi only'}
             </span>
           </Row>
         </Group>
+
+        <RelaySection status={relayStatus} onChanged={() => void load()} />
 
         <Group
           title="Paired phones"

@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { DesktopOverlayApp } from './components/DesktopOverlayApp';
 import { StandbyLockScreenApp } from './components/StandbyLockScreenApp';
+import { CommandBarApp } from './command/CommandBarApp';
+import { PrivacyCurtainApp } from './command/PrivacyCurtainApp';
 import { ControlCenterApp } from './control/ControlCenterApp';
 import { DesignGallery } from './dev/DesignGallery';
 import { StandbyGallery } from './standby/StandbyGallery';
@@ -22,6 +24,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <ControlCenterApp />
     ) : hash === '#gallery' ? (
       <DesignGallery />
+    ) : hash === '#command' ? (
+      <CommandBarApp />
+    ) : hash === '#privacy' ? (
+      <PrivacyCurtainApp />
     ) : hash === '#standby-gallery' ? (
       <StandbyGallery />
     ) : (

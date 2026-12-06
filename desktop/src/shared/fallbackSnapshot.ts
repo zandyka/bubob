@@ -183,6 +183,12 @@ export const FALLBACK_SNAPSHOT: HubSnapshot = {
   agentRuns: [],
   agentWorkspaces: [],
   defaultAgentCli: 'antigravity',
+  relayStatus: { configured: false, state: 'off', phoneActive: false, lastPhoneAt: null, error: null },
+  keepAwakeUntil: null,
+  prayer: null,
+  timers: [],
+  downloads: [],
+  privacyBlur: false,
   brand: {
     appName: 'Bubob',
     tagline: 'Glass Notch · AI Monitor · Phone Deck',

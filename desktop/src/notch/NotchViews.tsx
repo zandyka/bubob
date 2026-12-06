@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowDownToLine,
   BatteryCharging,
   BatteryLow,
   BatteryMedium,
@@ -19,6 +20,7 @@ import {
   Link2,
   Mic,
   MicOff,
+  Moon,
   Music2,
   Pause,
   Play,
@@ -39,6 +41,7 @@ import {
 } from 'lucide-react';
 import type { ControlSection, HubSnapshot, HudEvent, TransferFileItem } from '../../shared/types';
 import { formatBytes, formatClock } from '../utils/format';
+import { PRAYER_LABEL } from '../../shared/prayerTimes';
 import { formatUntil, isMonevDue, type LiveActivity } from './activity';
 import { useMonev } from './MonevCard';
 import { VibecodeHeroBody } from './VibecodeCard';
@@ -82,7 +85,11 @@ export function useActivityEars({
   snapshot: HubSnapshot;
 }): { left: React.ReactNode; right: React.ReactNode } {
   const now = useTicker(
-    activity.kind === 'recording' || activity.kind === 'call' || activity.kind === 'event',
+    activity.kind === 'recording' ||
+      activity.kind === 'call' ||
+      activity.kind === 'event' ||
+      activity.kind === 'prayer' ||
+      activity.kind === 'timer',
   );
 
   switch (activity.kind) {
@@ -141,6 +148,40 @@ export function useActivityEars({
           </span>
         ),
         right: <span className="thinking-dots" aria-label="working"><i /><i /><i /></span>,
+      };
+    case 'timer':
+      return {
+        left: (
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Timer className="w-3.5 h-3.5 text-orange-400 shrink-0" {...ICON} />
+            <span className="text-[11px] text-zinc-300 truncate max-w-[72px]">{activity.count > 1 ? `${activity.count} timers` : activity.label}</span>
+          </span>
+        ),
+        right: (
+          <span className="font-mono-num text-[11px] text-zinc-200">{formatClock(Math.max(0, (activity.endsAt - now) / 1000))}</span>
+        ),
+      };
+    case 'download':
+      return {
+        left: (
+          <span className="flex items-center gap-1.5 min-w-0">
+            <ArrowDownToLine className="w-3.5 h-3.5 text-orange-400 shrink-0" {...ICON} />
+            <span className="text-[11px] text-zinc-300 truncate max-w-[80px]">{activity.name}</span>
+          </span>
+        ),
+        right: <span className="font-mono-num text-[11px] text-zinc-400">{formatBytes(activity.sizeBytes)}</span>,
+      };
+    case 'prayer':
+      return {
+        left: (
+          <span className="flex items-center gap-1.5">
+            <Moon className="w-3.5 h-3.5 text-orange-400" {...ICON} />
+            <span className="text-[11px] text-zinc-300">{PRAYER_LABEL[activity.name]}</span>
+          </span>
+        ),
+        right: (
+          <span className="font-mono-num text-[11px] text-zinc-200">{formatUntil(activity.startsAt, now)}</span>
+        ),
       };
     case 'monev':
       return {

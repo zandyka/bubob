@@ -12,6 +12,7 @@ import {
   screen,
   shell,
   Tray,
+  powerSaveBlocker,
 } from 'electron';
 import { spawn as spawnChild } from 'child_process';
 import fs from 'fs';
@@ -40,7 +41,16 @@ import {
   TransferFileItem,
   VoiceIntercomState,
   WaveOutDevice,
+  PrayerTimesState,
 } from '../shared/types';
+import { PRAYER_LABEL, prayerState } from '../shared/prayerTimes';
+import { RELAY_SETUP_SQL, RelayService } from './services/relay/relayService';
+import { cleanUrl } from '../shared/commandLogic';
+import { CommandAction, CommandService, emptyRecycleBin, toggleDarkMode } from './services/commandService';
+import { DownloadWatcher } from './services/downloadWatcher';
+import { PortService } from './services/portService';
+import { TimerService, formatMinutes } from './services/timerService';
+import { anonKeyProblem, normalizeRelayUrl } from './services/relay/relayCrypto';
 import { diffAudioHud, diffBatteryHud, diffBrightnessHud, isHudAllowed } from '../shared/hud';
 import { RemoteApiServer, RemoteSystemAdapter } from './server/apiServer';
 import { AuthService, getLanAddresses } from './server/auth';
@@ -89,6 +99,7 @@ let aiTracker: AiTokenTracker;
 let agentMonitor: AgentMonitorService;
 let agentApprovals: AgentApprovalService;
 let agentRunner: AgentRunnerService;
+let relay: RelayService;
 let fileTransfer: FileTransferService;
 let fileExplorer: FileExplorerService;
 let screenshotSync: ScreenshotSyncService;
@@ -307,8 +318,247 @@ function buildSnapshot(): HubSnapshot {
     agentRuns: agentRunner?.list() ?? [],
     agentWorkspaces: getEffectiveAgentWorkspaces(),
     defaultAgentCli: settings.defaultAgentCli,
+    relayStatus: relay?.getStatus() ?? { configured: false, state: 'off', phoneActive: false, lastPhoneAt: null, error: null },
+    keepAwakeUntil: settings.keepAwakeUntil,
+    timers: timers?.list() ?? [],
+    downloads: downloads?.list() ?? [],
+    privacyBlur: privacyWindows.length > 0,
+    prayer: currentPrayerState(),
     brand: settings.brand,
   };
+}
+
+/* ── Prayer times (offline astronomy; follows the weather city unless coordinates are set) ── */
+let prayerCache: { key: string; state: PrayerTimesState } | null = null;
+function currentPrayerState(): PrayerTimesState | null {
+  const p = settings.prayer;
+  if (!p?.enabled) return null;
+  const loc =
+    p.latitude != null && p.longitude != null
+      ? { latitude: p.latitude, longitude: p.longitude, name: p.label || 'Lokasi' }
+      : widgetData?.lastLocation;
+  if (!loc) return null;
+  const now = new Date();
+  // Recompute when the day, place or method changes, or once the "next" prayer has passed.
+  const key = `${now.toDateString()}|${loc.latitude}|${loc.longitude}|${p.method}`;
+  if (prayerCache && prayerCache.key === key && (prayerCache.state.next?.at ?? 0) > now.getTime()) return prayerCache.state;
+  const state = prayerState(now, loc.latitude, loc.longitude, p.label || loc.name, p.method);
+  prayerCache = { key, state };
+  return state;
+}
+
+/* ── Keep Awake (Zenith idea): Electron's power-save blocker, with an optional end time ── */
+let keepAwakeBlocker: number | null = null;
+let keepAwakeTimer: NodeJS.Timeout | null = null;
+function applyKeepAwake(minutes: number | null): void {
+  if (keepAwakeTimer) clearTimeout(keepAwakeTimer);
+  keepAwakeTimer = null;
+  if (keepAwakeBlocker !== null && powerSaveBlocker.isStarted(keepAwakeBlocker)) powerSaveBlocker.stop(keepAwakeBlocker);
+  keepAwakeBlocker = null;
+  if (minutes === null) {
+    settings.keepAwakeUntil = null;
+  } else {
+    keepAwakeBlocker = powerSaveBlocker.start('prevent-display-sleep');
+    settings.keepAwakeUntil = minutes > 0 ? Date.now() + minutes * 60_000 : 0;
+    if (minutes > 0) keepAwakeTimer = setTimeout(() => applyKeepAwake(null), minutes * 60_000);
+  }
+  storage.saveSettings(settings);
+  pushSnapshotToUi();
+  apiServer?.broadcast('keep_awake', { until: settings.keepAwakeUntil });
+}
+
+/** Normalizes the pasted URL and refuses keys that must never leave the Supabase dashboard. */
+function sanitizeRelay(r: AppSettings['relay']): AppSettings['relay'] {
+  const url = normalizeRelayUrl(r.url ?? '') ?? '';
+  const anonKey = (r.anonKey ?? '').replace(/\s+/g, '').replace(/["']/g, '');
+  const unsafe = anonKeyProblem(anonKey) === 'secret';
+  return { enabled: Boolean(r.enabled && url && anonKey && !unsafe), url, anonKey: unsafe ? '' : anonKey };
+}
+
+/* ══════════════ Windows toolkit (Zenith ideas, built for Windows, light on resources) ══════════════
+ * Everything here is on demand: windows are created lazily and only hidden, the app index is cached,
+ * ports are scanned only when asked, downloads are event-driven, and timers use one setTimeout. */
+let commandWindow: BrowserWindow | null = null;
+let privacyWindows: BrowserWindow[] = [];
+let timers: TimerService;
+let downloads: DownloadWatcher;
+let ports: PortService;
+let commands: CommandService;
+let pastingPlain = false;
+
+function createCommandWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 680,
+    height: 470,
+    show: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  win.setAlwaysOnTop(true, 'pop-up-menu');
+  win.on('blur', () => win.hide());
+  win.on('closed', () => {
+    commandWindow = null;
+  });
+  loadRendererUrl(win, 'command');
+  return win;
+}
+
+/** Alt+Space: one box for apps, actions, maths, timers, ports, translate and AI. */
+function toggleCommandBar(): void {
+  if (commandWindow && !commandWindow.isDestroyed() && commandWindow.isVisible()) {
+    commandWindow.hide();
+    return;
+  }
+  if (!commandWindow || commandWindow.isDestroyed()) commandWindow = createCommandWindow();
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const { x, y, width, height } = display.workArea;
+  commandWindow.setPosition(Math.round(x + (width - 680) / 2), Math.round(y + height * 0.16));
+  commandWindow.show();
+  commandWindow.focus();
+  commandWindow.webContents.send('bubob:command:open');
+  commands.warm();
+}
+
+/** Writes text to the clipboard and pastes it into the app that was focused before. */
+async function pasteText(text: string): Promise<void> {
+  clipboard.writeText(text);
+  if (commandWindow?.isVisible()) commandWindow.hide();
+  await new Promise((r) => setTimeout(r, 140));
+  await winHelper.sendKeyCombo('ctrl+v');
+}
+
+/** Ctrl+Alt+V: paste the clipboard as plain text (formatting stripped). */
+async function pastePlain(): Promise<string> {
+  if (pastingPlain) return '';
+  const text = clipboard.readText();
+  if (!text) return 'Nothing to paste';
+  pastingPlain = true;
+  try {
+    clipboard.writeText(text);
+    // Give the user time to release Ctrl+Alt so the synthetic Ctrl+V isn't read as Ctrl+Alt+V again.
+    await new Promise((r) => setTimeout(r, 260));
+    await winHelper.sendKeyCombo('ctrl+v');
+    return 'Pasted as plain text';
+  } finally {
+    setTimeout(() => (pastingPlain = false), 400);
+  }
+}
+
+/** Privacy curtain on every screen (Zenith's Privacy Blur): hides what's on screen until you come back. */
+function setPrivacyBlur(on?: boolean): boolean {
+  const active = privacyWindows.some((w) => !w.isDestroyed());
+  const next = on === undefined ? !active : on;
+  if (!next) {
+    for (const w of privacyWindows) if (!w.isDestroyed()) w.close();
+    privacyWindows = [];
+  } else if (!active) {
+    privacyWindows = screen.getAllDisplays().map((d) => {
+      const w = new BrowserWindow({
+        ...d.bounds,
+        frame: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        resizable: false,
+        movable: false,
+        fullscreenable: false,
+        backgroundColor: '#050506',
+        webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+      });
+      w.setAlwaysOnTop(true, 'screen-saver');
+      w.setBounds(d.bounds);
+      w.on('closed', () => {
+        privacyWindows = privacyWindows.filter((x) => x !== w);
+        if (privacyWindows.length === 0) {
+          pushSnapshotToUi();
+          apiServer?.broadcast('privacy_blur', false);
+        }
+      });
+      loadRendererUrl(w, 'privacy');
+      return w;
+    });
+  }
+  pushSnapshotToUi();
+  apiServer?.broadcast('privacy_blur', next);
+  return next;
+}
+
+function launchDetached(exe: string, args: string[] = []): void {
+  const child = spawnChild(exe, args, { detached: true, stdio: 'ignore', windowsHide: false });
+  child.on('error', () => undefined);
+  child.unref();
+}
+
+function commandActions(): CommandAction[] {
+  const downloadsDir = path.join(os.homedir(), 'Downloads');
+  const a = (id: string, title: string, keywords: string, icon: string, run: CommandAction['run'], extra: Partial<CommandAction> = {}): CommandAction => ({
+    id, title, keywords, icon, run, group: 'Actions', ...extra,
+  });
+  const b = (id: string, title: string, keywords: string, icon: string, run: CommandAction['run']): CommandAction => ({
+    id, title, keywords, icon, run, group: 'Bubob',
+  });
+  return [
+    a('paste-plain', 'Paste as plain text', 'clipboard formatting ctrl alt v', 'clipboard', () => pastePlain()),
+    a('snip', 'Snip part of the screen', 'screenshot capture win shift s', 'camera', async () => {
+      await winHelper.sendKeyCombo('win+shift+s');
+    }),
+    a('show-desktop', 'Show desktop', 'minimize all win d', 'monitor', async () => {
+      await winHelper.sendKeyCombo('win+d');
+    }),
+    a('dark-mode', 'Toggle dark mode', 'theme light dark windows', 'moon', async () => `Windows is now in ${await toggleDarkMode()} mode`),
+    a('night-light', 'Night light settings', 'blue light warm screen', 'sun', async () => {
+      await winHelper.openSettingsUri('ms-settings:nightlight');
+    }),
+    a('downloads', 'Open Downloads', 'folder files', 'folder', async () => {
+      await shell.openPath(downloadsDir);
+    }),
+    a('task-manager', 'Task Manager', 'processes cpu memory kill', 'activity', () => launchDetached('taskmgr.exe')),
+    a('bluetooth', 'Bluetooth settings', 'earbuds headphones pair', 'bluetooth', async () => {
+      await winHelper.openSettingsUri('ms-settings:bluetooth');
+    }),
+    a('lock', 'Lock this PC', 'lock screen win l away', 'lock', async () => {
+      await winHelper.executePower('lock');
+    }),
+    a('sleep', 'Sleep', 'suspend standby power', 'power', async () => {
+      await winHelper.executePower('sleep');
+    }, { confirm: true }),
+    a('empty-bin', 'Empty Recycle Bin', 'trash delete clean', 'trash', async () => {
+      await emptyRecycleBin();
+      return 'Recycle Bin emptied';
+    }, { confirm: true }),
+    b('privacy', privacyWindows.length ? 'Lift the privacy curtain' : 'Privacy curtain', 'hide screen blur away ctrl alt p', 'eye-off', () => {
+      setPrivacyBlur();
+    }),
+    b('keep-awake', settings.keepAwakeUntil !== null ? 'Let the PC sleep again' : 'Keep the PC awake', 'caffeine no sleep coffee', 'coffee', () => {
+      applyKeepAwake(settings.keepAwakeUntil !== null ? null : 0);
+    }),
+    b('standby', 'Standby display', 'clock ambient lock screen ctrl alt l', 'clock', () => {
+      setStandbyWindowActive();
+    }),
+    b('mic', latestMic.muted ? 'Unmute microphone' : 'Mute microphone', 'mic microphone ctrl alt m', 'mic', async () => {
+      await toggleGlobalMicMute();
+    }),
+    b('focus', pomodoro.getState().running ? 'Pause focus timer' : 'Start focus timer', 'pomodoro focus', 'timer', () => {
+      pomodoro.toggle();
+    }),
+    b('monev', 'Fill Monev with AI', 'laporan monev report', 'clipboard-check', async () => {
+      await monevBridge.sendCommand('generate_ai_and_fill', {});
+      return 'Monev report drafted';
+    }),
+    b('control', 'Open Control Center', 'settings bubob', 'settings', () => openControlCenter()),
+    b('agents', 'AI agents', 'claude codex gemini antigravity', 'bot', () => openControlCenter('agents')),
+    b('ports', 'Ports and processes', 'dev server localhost kill', 'plug', () => openControlCenter('system')),
+    b('phone', 'Pair a phone', 'qr android connect', 'smartphone', () => openControlCenter('phone')),
+  ];
+}
+
+async function pairingInfoWithRelay() {
+  return auth.createPairingInfo(apiServer.getPort() || settings.serverPort, os.hostname(), relay?.qrFields() ?? null);
 }
 
 /* ── Absolute cursor control for the phone's live remote screen ── */
@@ -830,6 +1080,12 @@ function createTrayIcon(): Tray {
         click: () => void toggleGlobalMicMute(),
       },
       {
+        label: 'Keep awake',
+        type: 'checkbox',
+        checked: settings.keepAwakeUntil !== null,
+        click: () => applyKeepAwake(settings.keepAwakeUntil !== null ? null : 0),
+      },
+      {
         label: 'Do not disturb',
         type: 'checkbox',
         checked: latestSystemQuick.focusAssist,
@@ -925,6 +1181,8 @@ function setupIpc(): void {
         ...settings.appearance,
         ...(partial.appearance ?? {}),
       },
+      relay: sanitizeRelay({ ...settings.relay, ...(partial.relay ?? {}) }),
+      prayer: { ...settings.prayer, ...(partial.prayer ?? {}) },
     };
     if (typeof partial.autoStart === 'boolean' && partial.autoStart !== prevAutoStart) {
       const status = autoStartService.setEnabled(partial.autoStart);
@@ -941,12 +1199,55 @@ function setupIpc(): void {
     if (settings.calendarIcsUrl !== prevIcs) {
       void notificationCenter.syncIcsUrl(settings.calendarIcsUrl);
     }
+    if (partial.relay) relay.restart();
+    if (partial.prayer) prayerCache = null;
     pushSnapshotToUi();
     apiServer.broadcast('snapshot', buildSnapshot());
     return settings;
   });
 
-  ipcMain.handle('bubob:pairing:get', () => auth.createPairingInfo(apiServer.getPort() || settings.serverPort));
+  ipcMain.handle('bubob:pairing:get', () => pairingInfoWithRelay());
+
+  // Internet relay (Supabase, end-to-end sealed) — replaces Tailscale
+  ipcMain.handle('bubob:relay:sql', () => RELAY_SETUP_SQL);
+  ipcMain.handle('bubob:relay:reset', () => {
+    relay.resetSecrets();
+    return true;
+  });
+  ipcMain.handle('bubob:relay:check', (_evt, url: string, anonKey: string) => ({
+    url: normalizeRelayUrl(url ?? ''),
+    keyProblem: anonKeyProblem(anonKey ?? ''),
+  }));
+
+  // Command bar
+  ipcMain.handle('bubob:command:query', (_evt, text: string) => commands.query(String(text ?? '')));
+  ipcMain.handle('bubob:command:run', async (_evt, id: string, text: string) => {
+    try {
+      const out = await commands.run(String(id), String(text ?? ''));
+      if (!out.stay && out.ok && commandWindow?.isVisible()) commandWindow.hide();
+      return out;
+    } catch (err) {
+      return { ok: false, stay: true, message: err instanceof Error ? err.message : String(err) };
+    }
+  });
+  ipcMain.on('bubob:command:hide', () => commandWindow?.hide());
+
+  // Timers, ports, privacy curtain
+  ipcMain.handle('bubob:timers:start', (_evt, minutes: number, label?: string) => timers.start(minutes, label));
+  ipcMain.handle('bubob:timers:pause', (_evt, id: string, paused: boolean) => timers.pause(id, paused));
+  ipcMain.handle('bubob:timers:cancel', (_evt, id: string) => timers.cancel(id));
+  ipcMain.handle('bubob:ports:list', () => ports.list());
+  ipcMain.handle('bubob:ports:kill', async (_evt, pid: number) => {
+    await ports.kill(Number(pid));
+    return ports.list();
+  });
+  ipcMain.handle('bubob:privacy:set', (_evt, on?: boolean) => setPrivacyBlur(on));
+
+  // Keep Awake
+  ipcMain.handle('bubob:keep-awake', (_evt, minutes: number | null) => {
+    applyKeepAwake(minutes === null ? null : Math.max(0, Math.min(24 * 60, Number(minutes) || 0)));
+    return settings.keepAwakeUntil;
+  });
   ipcMain.handle('bubob:devices:list', () => auth.getPairedDevices());
   ipcMain.handle('bubob:devices:revoke', (_evt, id: string) => auth.revokeDevice(id));
 
@@ -1651,6 +1952,65 @@ async function bootstrap(): Promise<void> {
   };
 
   let lastVoiceUiPush = 0;
+  // Windows toolkit services — all idle until used.
+  timers = new TimerService(
+    (list) => {
+      pushSnapshotToUi();
+      apiServer?.broadcast('timers', list);
+    },
+    (done) => {
+      notificationCenter.pushNotification({ title: `${done.label} is done`, body: formatMinutes(done.durationSec), source: 'reminder' });
+    },
+  );
+  downloads = new DownloadWatcher(
+    (list) => {
+      pushSnapshotToUi();
+      apiServer?.broadcast('downloads', list);
+    },
+    (name) => notificationCenter.pushNotification({ title: 'Download finished', body: name, source: 'file' }),
+  );
+  downloads.start();
+  ports = new PortService();
+  commands = new CommandService({
+    actions: commandActions,
+    clipboard: () => clipboardHistory.getState(),
+    copyText: (text) => clipboard.writeText(text),
+    pasteText: (text) => pasteText(text),
+    copyClipboardItem: (id) => {
+      const item = clipboardHistory.getState().items.find((i) => i.id === id);
+      if (!item) return false;
+      if (item.kind === 'image' && item.imageDataUrl) clipboard.writeImage(nativeImage.createFromDataURL(item.imageDataUrl));
+      else clipboard.writeText(item.text);
+      return true;
+    },
+    openUrl: (url) => shell.openExternal(url),
+    openPath: (p) => shell.openPath(p),
+    startTimer: (minutes, label) => {
+      const t = timers.start(minutes, label);
+      return `${t.label} started`;
+    },
+    killPort: async (port) => {
+      const stopped = await ports.killPort(port);
+      return stopped.length ? `Stopped ${stopped.map((s) => s.process).join(', ')} on port ${port}` : `Nothing is using port ${port}`;
+    },
+    translate: async (text) => {
+      const res = await askVisionModel({
+        question:
+          'Translate the text below. If it is Indonesian, translate it to English; otherwise translate it to Indonesian. ' +
+          'Reply with only the translation, keeping the tone and formatting.\n\n' + text,
+        screenshotJpegBase64: null,
+        settings,
+      });
+      return res.answer.trim();
+    },
+    askAgent: async (text) => {
+      const cwd = AgentRunnerService.resolveCwd(undefined, getEffectiveAgentWorkspaces());
+      agentRunner.run(settings.defaultAgentCli, text, cwd);
+      return 'Sent — watch it in the notch AI tab';
+    },
+    agentLabel: () => CLI_LABEL[settings.defaultAgentCli] ?? 'AI',
+  });
+
   apiServer = new RemoteApiServer({
     auth,
     aiTracker,
@@ -1737,9 +2097,39 @@ async function bootstrap(): Promise<void> {
     onClientCountChanged: () => {
       pushSnapshotToUi();
     },
+    onKeepAwake: (minutes) => applyKeepAwake(minutes),
+    timers: {
+      start: (minutes, label) => timers.start(minutes, label),
+      pause: (id, paused) => timers.pause(id, paused),
+      cancel: (id) => timers.cancel(id),
+    },
+    onPrivacyBlur: (on) => setPrivacyBlur(on),
+    ports: { list: () => ports.list(), kill: (pid) => ports.kill(pid) },
+    commands: { list: () => commands.phoneActions(), run: (id) => commands.runAction(id) },
   });
 
   await apiServer.start(settings.serverPort);
+
+  // Internet relay: the phone reaches this PC from anywhere through the owner's Supabase, sealed end to end.
+  settings.relay = sanitizeRelay(settings.relay);
+  relay = new RelayService({
+    dataDir: storage.getDataDir(),
+    pcName: () => os.hostname(),
+    getConfig: () => settings.relay,
+    verifyToken: (token) => Boolean(auth.verifyToken(token)),
+    pairWithPin: (pin, deviceName) => auth.exchangePinForToken(pin, deviceName),
+    attachVirtualClient: (send) => apiServer.attachVirtualClient(send),
+    localBaseUrl: () => `http://127.0.0.1:${apiServer.getPort() || settings.serverPort}`,
+    onStatus: () => pushSnapshotToUi(),
+  });
+  relay.start();
+
+  // Resume Keep Awake across restarts (indefinite, or the time that was left).
+  if (settings.keepAwakeUntil === 0) applyKeepAwake(0);
+  else if (settings.keepAwakeUntil && settings.keepAwakeUntil > Date.now()) {
+    applyKeepAwake(Math.ceil((settings.keepAwakeUntil - Date.now()) / 60_000));
+  } else if (settings.keepAwakeUntil) applyKeepAwake(null);
+
   setupIpc();
 
   mainWindow = createDynamicIslandWindow();
@@ -1747,6 +2137,7 @@ async function bootstrap(): Promise<void> {
   syncWidgetOverlayWindow();
   const startSection = sectionFromArgv(process.argv);
   if (startSection) openControlCenter(startSection);
+  if (process.argv.includes('--command-bar')) setTimeout(() => toggleCommandBar(), 1500);
 
   // Global shortcuts: Ask Bubob (Alt+Shift+B & legacy Alt+Shift+N) and Global Mic Mute (Ctrl+Alt+M)
   const openAskOverlay = () => {
@@ -1765,6 +2156,17 @@ async function bootstrap(): Promise<void> {
     });
   } catch { /* ignore */ }
   try {
+    for (const [accel, fn] of [
+      [settings.toolkit.commandBarHotkey || 'Alt+Space', () => toggleCommandBar()],
+      [settings.toolkit.privacyHotkey || 'Control+Alt+P', () => setPrivacyBlur()],
+      ...(settings.toolkit.pastePlainHotkey ? ([['Control+Alt+V', () => void pastePlain()]] as const) : []),
+    ] as Array<[string, () => void]>) {
+      try {
+        globalShortcut.register(accel, fn);
+      } catch {
+        // another app owns this shortcut
+      }
+    }
     globalShortcut.register('Control+Alt+L', () => {
       setStandbyWindowActive();
     });
@@ -1794,9 +2196,40 @@ async function bootstrap(): Promise<void> {
   let lastCodingKey = '';
   let lastAgentsKey = '';
   let autoStandbyArmed = true;
+  const prayerNotified = new Set<string>();
+  let lastPrayerNext: PrayerTimesState['next'] = null;
   setInterval(async () => {
     try {
       notificationCenter.tick();
+      // Prayer heads-up (lead minutes before) and "it's time" notices, once each.
+      const prayer = currentPrayerState();
+      if (prayer?.next) {
+        const { name, at } = prayer.next;
+        const left = at - Date.now();
+        const lead = (settings.prayer.leadMinutes || 10) * 60_000;
+        const headsKey = `${at}:heads`;
+        if (left > 0 && left <= lead && !prayerNotified.has(headsKey)) {
+          prayerNotified.add(headsKey);
+          notificationCenter.pushNotification({
+            title: `${PRAYER_LABEL[name]} ${Math.max(1, Math.round(left / 60_000))} menit lagi`,
+            body: `${prayer.label} · ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`,
+            source: 'system',
+          });
+        }
+        // Once a prayer's time passes, `next` moves on — announce the one we were waiting for.
+        if (lastPrayerNext && lastPrayerNext.at !== at && Date.now() - lastPrayerNext.at < 5 * 60_000) {
+          const nowKey = `${lastPrayerNext.at}:now`;
+          if (!prayerNotified.has(nowKey)) {
+            prayerNotified.add(nowKey);
+            notificationCenter.pushNotification({
+              title: `Waktu ${PRAYER_LABEL[lastPrayerNext.name]}`,
+              body: prayer.label,
+              source: 'system',
+            });
+          }
+        }
+        lastPrayerNext = prayer.next;
+      }
       const win = await winHelper.getActiveWindow();
       const coding = codingTracker.recordSample(win, 3);
       widgetData.recordScreenTime(3, win.idleMs);
@@ -1860,9 +2293,15 @@ async function bootstrap(): Promise<void> {
           return;
         }
       }
-      const txt = clipboard.readText();
+      let txt = clipboard.readText();
       if (txt && txt.trim()) {
         if (txt !== lastClipText) {
+          // Zenith's URL cleaner: a copied link loses its utm_/fbclid/… trackers before you paste it.
+          const cleaned = settings.toolkit.cleanUrls ? cleanUrl(txt) : null;
+          if (cleaned) {
+            clipboard.writeText(cleaned);
+            txt = cleaned;
+          }
           lastClipText = txt;
           clipboardHistory.recordText(txt);
         }
@@ -2045,7 +2484,7 @@ async function bootstrap(): Promise<void> {
 }
 
 const CONTROL_SECTIONS: ControlSection[] = [
-  'overview', 'agents', 'monev', 'brief', 'widgets', 'clipboard', 'shelf', 'tools', 'phone', 'notch', 'settings',
+  'overview', 'agents', 'monev', 'brief', 'widgets', 'clipboard', 'shelf', 'tools', 'system', 'phone', 'notch', 'settings',
 ];
 
 /** `--control=notch` → open the Control Center on that section. */
@@ -2114,6 +2553,9 @@ if (galleryArg) {
 app.on('before-quit', () => {
   if (galleryArg) return;
   agentRunner?.stopAll();
+  relay?.stop();
+  timers?.dispose();
+  downloads?.stop();
   globalShortcut.unregisterAll();
   codingTracker?.flush();
   widgetData?.flush();

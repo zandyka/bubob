@@ -11,6 +11,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Smartphone,
+  Cpu,
 } from 'lucide-react';
 import type { AgentRun, ControlSection, HubSnapshot } from '../../shared/types';
 import { useAppearance } from '../shared/appearance';
@@ -20,6 +21,7 @@ import { ClipboardPanel } from '../components/ClipboardPanel';
 import { MeetingsPanel } from '../components/MeetingsPanel';
 import { PairingPanel } from '../components/PairingPanel';
 import { SettingsPanel } from '../components/SettingsPanel';
+import { SystemSection } from './SystemSection';
 import { ShelfPanel } from '../components/ShelfPanel';
 import { ToolsPanel } from '../components/ToolsPanel';
 import { WidgetsPanel } from '../components/WidgetsPanel';
@@ -43,6 +45,7 @@ const NAV: Array<{
   { id: 'clipboard', label: 'Clipboard', icon: ClipboardList, group: 'main' },
   { id: 'shelf', label: 'Shelf', icon: Inbox, group: 'main' },
   { id: 'tools', label: 'Tools', icon: SlidersHorizontal, group: 'main' },
+  { id: 'system', label: 'PC tools', icon: Cpu, group: 'main' },
   { id: 'phone', label: 'Phone', icon: Smartphone, group: 'setup' },
   { id: 'notch', label: 'Notch', icon: PanelTop, group: 'setup' },
   { id: 'settings', label: 'Settings', icon: Settings2, group: 'setup' },
@@ -57,6 +60,7 @@ const TITLES: Record<ControlSection, string> = {
   clipboard: 'Clipboard',
   shelf: 'Shelf',
   tools: 'Tools',
+  system: 'PC tools',
   phone: 'Phone',
   notch: 'Notch',
   settings: 'Settings',
@@ -218,6 +222,7 @@ export function ControlCenterApp() {
               {section === 'shelf' && (
                 <ShelfPanel files={snapshot.files} screenshots={snapshot.screenshots} dropDir={snapshot.dropDir} />
               )}
+              {section === 'system' && <SystemSection snapshot={snapshot} />}
               {section === 'tools' && (
                 <ToolsPanel
                   snapshot={snapshot}
@@ -230,7 +235,11 @@ export function ControlCenterApp() {
                 />
               )}
               {section === 'phone' && (
-                <PairingPanel connectedPhones={snapshot.connectedPhones} voiceIntercom={snapshot.voiceIntercom} />
+                <PairingPanel
+                  connectedPhones={snapshot.connectedPhones}
+                  voiceIntercom={snapshot.voiceIntercom}
+                  relayStatus={snapshot.relayStatus}
+                />
               )}
               {section === 'notch' && <NotchSection />}
               {section === 'settings' && <SettingsPanel />}

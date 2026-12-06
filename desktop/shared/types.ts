@@ -183,6 +183,7 @@ export type ControlSection =
   | 'tools'
   | 'phone'
   | 'notch'
+  | 'system'
   | 'settings';
 
 export interface ActiveWindowInfo {
@@ -700,6 +701,8 @@ export interface PairingInfo {
   pcName: string;
   qrPayload: string;
   qrDataUrl: string;
+  /** True when the QR also carries the internet-relay keys. */
+  relayIncluded?: boolean;
 }
 
 export interface AppSettings {
@@ -727,6 +730,13 @@ export interface AppSettings {
   allowPhoneAgentPrompts: boolean;
   /** Optional full path to scrcpy.exe for phone mirroring; empty = look on PATH. */
   scrcpyPath: string;
+  /** Internet relay through the owner's own Supabase project (replaces Tailscale). */
+  relay: RelaySettings;
+  /** Keep the PC awake (no sleep / screen off). Null = off, number = until ms epoch, 0 = indefinitely. */
+  keepAwakeUntil: number | null;
+  /** City coordinates for prayer times; filled from the weather city when empty. */
+  prayer: PrayerSettings;
+  toolkit: ToolkitSettings;
   islandOpacity: number;
   idleThresholdSec: number;
   /** Auto-open Bubob full-screen Standby Lock Display after N idle minutes (0 = off). */
@@ -812,5 +822,93 @@ export interface HubSnapshot {
   agentRuns: AgentRun[];
   agentWorkspaces: string[];
   defaultAgentCli: AgentCli;
+  relayStatus: RelayStatus;
+  keepAwakeUntil: number | null;
+  prayer: PrayerTimesState | null;
+  timers: TimerItem[];
+  downloads: DownloadItem[];
+  privacyBlur: boolean;
   brand: BrandConfig;
+}
+
+/* ───── Internet relay (Zenith Pocket-style, no Tailscale) ───── */
+export interface RelaySettings {
+  enabled: boolean;
+  url: string; // https://xyz.supabase.co
+  anonKey: string; // public anon JWT — never the service_role key
+}
+
+export interface RelayStatus {
+  configured: boolean;
+  state: 'off' | 'connecting' | 'live';
+  phoneActive: boolean;
+  lastPhoneAt: number | null;
+  error: string | null;
+}
+
+/* ───── Windows toolkit (Zenith ideas, Windows-native) ───── */
+export interface TimerItem {
+  id: string;
+  label: string;
+  durationSec: number;
+  remainingSec: number;
+  /** ms epoch when it rings; null while paused. */
+  endsAt: number | null;
+  paused: boolean;
+}
+
+export interface DownloadItem {
+  name: string;
+  sizeBytes: number;
+  updatedAt: number;
+}
+
+export interface PortItem {
+  port: number;
+  pid: number;
+  process: string;
+  address: string;
+  protocol: 'TCP';
+}
+
+export interface CommandResult {
+  id: string;
+  title: string;
+  subtitle?: string;
+  group: 'Actions' | 'Apps' | 'Calculator' | 'Web' | 'Clipboard' | 'Snippets' | 'Timers' | 'Ports' | 'AI' | 'Bubob';
+  /** lucide icon name hint for the renderer */
+  icon?: string;
+  /** Value copied/used when the result is chosen (e.g. calculator answer). */
+  value?: string;
+}
+
+export interface ToolkitSettings {
+  /** Strip utm_/fbclid/… from copied links automatically. */
+  cleanUrls: boolean;
+  /** Ctrl+Alt+V pastes clipboard text without formatting. */
+  pastePlainHotkey: boolean;
+  commandBarHotkey: string; // Electron accelerator, default Alt+Space
+  privacyHotkey: string; // default Control+Alt+P
+}
+
+/* ───── Prayer times (Zenith live activity idea, computed offline) ───── */
+export type PrayerName = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
+
+export interface PrayerSettings {
+  enabled: boolean;
+  /** Empty → follow the weather city via geocoding. */
+  latitude: number | null;
+  longitude: number | null;
+  label: string;
+  /** Kemenag RI: Fajr 20°, Isha 18° (default). */
+  method: 'kemenag' | 'mwl' | 'isna' | 'makkah';
+  /** Minutes before each prayer to show the heads-up. */
+  leadMinutes: number;
+}
+
+export interface PrayerTimesState {
+  label: string;
+  date: string; // YYYY-MM-DD
+  times: Record<PrayerName, number>; // ms epoch
+  next: { name: PrayerName; at: number } | null;
 }

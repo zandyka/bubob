@@ -76,7 +76,14 @@
 │   │   └── kotlin/com/nexo/nexo_remote/MainActivity.kt
 │   │                                 # Native PCM16 mic stream, WAV brief recorder, SpeechRecognizer,
 │   │                                 # MediaStore screenshot watcher & gallery saver, external app launcher
-│   ├── lib/
+│   ├── lib/                          # (Dec 2026 overhaul — see mobile/README.md)
+│   │   ├── main.dart                 # runs BubobApp
+│   │   ├── app/                      # app root + gate, home_shell (floating dock), theme tokens, prefs, connection chip
+│   │   ├── core/                     # models/hub_models.dart, services/ (RemoteController, PhoneMicService), relay/
+│   │   ├── ui/                       # shared kit: page, section, group rows, pills, sheets, toasts, empty/skeleton, Bubob face
+│   │   ├── features/                 # onboarding, pulse, control, deck, files, more, agents, launch, monev,
+│   │   │                             # briefs, timers, tools (ports + quick actions), settings, screen (live PC)
+│   │   └── (legacy paths below were moved into the folders above)
 │   │   ├── theme/nexo_theme.dart     # Unified Optical Smoked Glass palette + BubobGlassSurface
 │   │   ├── models/hub_models.dart    # HubSnapshot & all sub-models
 │   │   ├── services/                 # remote_controller.dart, phone_mic_service.dart
@@ -119,6 +126,14 @@
 - **AI console** (notch tab + Control Center → AI agents): live feed parsed from the latest Claude Code / Codex / Antigravity / Hermes transcript (`shared/agentLog.ts`), and headless runs via `AgentRunnerService` (`claude -p --output-format stream-json`, `codex exec -`, `gemini`). **Prompts go through stdin, never the command line.** Runs only inside `settings.agentWorkspaces`; phone prompts need `allowPhoneAgentPrompts` (off by default). REST `POST /api/agents/run|stop`, WS `agent_runs`, `agent_feed`.
 - **Monev:** notch strip + live activity after the reminder time + Control Center → Monev (all Monev Helper commands; IPC `bubob:monev:command`).
 - **PC → phone screen:** WS `screen_start {fps,maxWidth,quality}` / `screen_stop` → `screen_frame {jpeg,w,h,seq,cx,cy}`; `pointer_abs {x,y,action}` uses win-helper `input.mouse.setpos` (falls back to relative moves on older helpers).
+- **Connect from anywhere — Bubob Relay v1 (replaces Tailscale; idea from Zenith Pocket):** phone and PC meet on the owner's own Supabase project (free tier). The PC's existing protocol is tunneled: `{k:'ws'}` frames and JSON `{k:'http'}` REST calls, plus `hello` presence, `pair` over relay, and batched `events` back. Sealing = zlib → ChaCha20-Poly1305 (12-byte nonce, AAD `bubob-relay/v1/aad/<purpose>`), base64(nonce‖ct‖tag); channel/box names are SHA-256 derivations of a 32-byte pairId that only travels in the QR (`relay:{u,a,p,k}`). Code: `desktop/electron/services/relay/*` (TS), `mobile/lib/services/relay/*` (Dart), setup SQL `RELAY_SETUP_SQL` (Postgres, `bubob_put`/`bubob_get` security-definer RPCs, RLS on, no policies). Quota care: PC sends only while a phone said hello in the last 60s, batches events, caps frames at 220 KB, clamps relay screen streaming to 3 fps, refuses live voice and uploads. Never accept the `service_role` key. Tailscale/tunnel hosts still work and are tried first.
+- **Relay keys:** both Supabase **publishable** keys (`sb_publishable_…`, verified against a live project for RPC + Realtime) and legacy anon JWTs work; `sb_secret_…` / service_role are refused. Setup SQL lives in `supabase/bubob_relay.sql` (kept identical to `RELAY_SETUP_SQL` by a test).
+- **Windows toolkit (Zenith features, Windows-native, all on-demand):**
+  - **Command bar** `Alt+Space` (`#command`, lazy hidden window): Start-menu apps (cached index), Bubob + Windows actions (dark mode toggle via registry, show desktop, snip, lock, sleep*, empty Recycle Bin*, Task Manager, Downloads, Bluetooth, night light), safe calculator (no eval), `timer 10 tea`, `kill 3000`*, `tr …` translate (uses the Ask Bubob AI key), `ask …` (default agent run), URLs, web search, snippets (pasted into the previous app) and clipboard search. *= Enter twice.
+  - **Paste as plain text** `Ctrl+Alt+V`, **URL cleaner** (strips utm_/fbclid/si… from copied links, toggle), **Privacy curtain** `Ctrl+Alt+P` (all displays), **multiple timers** (one setTimeout, notch live activity), **download activity** (fs.watch on Downloads + finished notice), **Ports & processes** (netstat/tasklist on demand, stop with confirm; refuses system PIDs and Bubob).
+  - Control Center → **PC tools**; phone contract: WS `timer_start|timer_pause|timer_cancel|privacy_blur|keep_awake`, REST `GET /api/ports`, `POST /api/ports/kill`, `GET /api/command/actions`, `POST /api/command/run`; snapshot `timers`, `downloads`, `privacyBlur`.
+- **Prayer times (Zenith idea):** computed offline (`shared/prayerTimes.ts`, PrayTimes astronomy, Kemenag 20°/18° + 2 min ihtiyat — within 1 min of Kemenag's published Jakarta schedule), following the weather city; notch live activity 10 min before, notifications at lead time and on time.
+- **Keep Awake (Zenith idea):** Electron `powerSaveBlocker` with optional end time; notch Coffee button, tray checkbox, phone WS `keep_awake {minutes|null}`.
 - **Phone → PC:** launches scrcpy (`--tcpip=<phone IP>` or USB) from Control Center → Phone; path configurable (`scrcpyPath`).
 
 ---

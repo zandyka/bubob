@@ -2,6 +2,7 @@ import type {
   CalendarEventItem,
   HubSnapshot,
   LiveAgentSession,
+  PrayerName,
   ReminderItem,
 } from '../../shared/types';
 import { isMonevReminderWindow } from '../../shared/monevSchedule';
@@ -20,6 +21,9 @@ export type LiveActivity =
   | { kind: 'agent'; agent: LiveAgentSession }
   | { kind: 'pomodoro'; remainingSec: number; phase: HubSnapshot['pomodoro']['phase'] }
   | { kind: 'monev' }
+  | { kind: 'prayer'; name: PrayerName; startsAt: number }
+  | { kind: 'timer'; label: string; endsAt: number; count: number }
+  | { kind: 'download'; name: string; sizeBytes: number; count: number }
   | { kind: 'media' }
   | { kind: 'none' };
 
@@ -85,9 +89,22 @@ export function resolveActivity(snap: HubSnapshot, now = Date.now()): LiveActivi
   if (!modules || modules.upcomingEvents) {
     const upcoming = findUpcoming(snap.calendarEvents, snap.reminders, now);
     if (upcoming) return { kind: 'event', ...upcoming };
+    // Zenith-style: the next prayer rides beside the eyes in the last minutes before it.
+    const next = snap.prayer?.next;
+    if (next && next.at > now && next.at - now <= UPCOMING_WINDOW_MS) {
+      return { kind: 'prayer', name: next.name, startsAt: next.at };
+    }
+  }
+  // Timers you set yourself beat passive activity; the soonest one is shown.
+  const runningTimers = (snap.timers ?? []).filter((t) => !t.paused && t.endsAt !== null);
+  if (runningTimers.length) {
+    const soonest = runningTimers.reduce((a, b) => (a.endsAt! <= b.endsAt! ? a : b));
+    return { kind: 'timer', label: soonest.label, endsAt: soonest.endsAt!, count: runningTimers.length };
   }
   const working = snap.agents.find((a) => a.status === 'working');
   if (working) return { kind: 'agent', agent: working };
+  const dl = snap.downloads ?? [];
+  if (dl.length) return { kind: 'download', name: dl[0].name, sizeBytes: dl[0].sizeBytes, count: dl.length };
   if ((!modules || modules.monev) && isMonevDue(snap.monev, now)) return { kind: 'monev' };
   if (snap.pomodoro.running) {
     return { kind: 'pomodoro', remainingSec: snap.pomodoro.remainingSec, phase: snap.pomodoro.phase };
@@ -115,6 +132,12 @@ export function moodForActivity(activity: LiveActivity, opts: { hovered: boolean
     case 'pomodoro':
       return activity.phase === 'focus' ? 'focused' : 'happy';
     case 'monev':
+      return 'curious';
+    case 'prayer':
+      return 'happy';
+    case 'timer':
+      return 'focused';
+    case 'download':
       return 'curious';
     case 'media':
       return 'in_love';

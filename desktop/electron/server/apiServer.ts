@@ -14,6 +14,7 @@ import {
   HubSnapshot,
   MicState,
   PomodoroPhase,
+  PortItem,
   PowerAction,
   ProcessInfo,
   QuickShortcut,
@@ -104,6 +105,19 @@ export interface ApiServerDeps {
   onBrightnessUpdated?: (brightness: BrightnessState) => void;
   onMediaAction?: () => Promise<void> | void;
   onClientCountChanged?: (count: number) => void;
+  /** Keep the PC awake: minutes > 0 = for a while, 0 = until turned off, null = stop. */
+  onKeepAwake?: (minutes: number | null) => void;
+  timers?: {
+    start: (minutes: number, label?: string) => unknown;
+    pause: (id: string, paused: boolean) => void;
+    cancel: (id: string) => void;
+  };
+  onPrivacyBlur?: (on: boolean) => boolean;
+  ports?: { list: () => Promise<PortItem[]>; kill: (pid: number) => Promise<void> };
+  commands?: {
+    list: () => Array<{ id: string; title: string; group: string; hint?: string }>;
+    run: (id: string) => Promise<{ ok: boolean; message?: string }>;
+  };
 }
 
 /** Width/height from a JPEG's SOF marker (no image decoding needed). */
@@ -153,6 +167,35 @@ export class RemoteApiServer {
 
   getConnectedCount(): number {
     return this.clients.size;
+  }
+
+  /**
+   * A phone reaching us through the internet relay: it behaves exactly like a
+   * WebSocket client (gets broadcasts, can stream the screen, send input),
+   * but its frames travel sealed over Supabase instead of a socket.
+   */
+  attachVirtualClient(send: (payload: string) => void): { handle(raw: string): Promise<void>; close(): void } {
+    const fake = {
+      readyState: WebSocket.OPEN,
+      bufferedAmount: 0,
+      send: (payload: string) => send(payload),
+      close: () => undefined,
+    } as unknown as WebSocket;
+    this.clients.add(fake);
+    this.deps.onClientCountChanged?.(this.clients.size);
+    fake.send(JSON.stringify({ type: 'snapshot', data: this.deps.getSnapshot() }));
+    return {
+      handle: (raw: string) => this.handleWsMessage(fake, raw),
+      close: () => {
+        this.stopScreenStream(fake);
+        if (this.activeVoiceClient === fake) {
+          this.activeVoiceClient = null;
+          void this.stopVoiceIntercom();
+        }
+        this.clients.delete(fake);
+        this.deps.onClientCountChanged?.(this.clients.size);
+      },
+    };
   }
 
   /** LAN IPv4 addresses of paired phones currently connected (used for scrcpy over Wi-Fi). */
@@ -694,6 +737,50 @@ export class RemoteApiServer {
         res.json({ ok: true, result, state: this.deps.monevBridge.getState() });
       } catch (err) {
         res.status(503).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+
+    // --- Windows toolkit from the phone: ports manager + quick actions ---
+    this.app.get('/api/ports', async (_req, res) => {
+      if (!this.deps.ports) {
+        res.status(501).json({ error: 'Port manager not enabled' });
+        return;
+      }
+      try {
+        res.json({ ports: await this.deps.ports.list() });
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+
+    this.app.post('/api/ports/kill', async (req, res) => {
+      const pid = Number(req.body?.pid);
+      if (!this.deps.ports || !Number.isInteger(pid)) {
+        res.status(400).json({ error: 'Invalid process' });
+        return;
+      }
+      try {
+        await this.deps.ports.kill(pid);
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+
+    this.app.get('/api/command/actions', (_req, res) => {
+      res.json({ actions: this.deps.commands?.list() ?? [] });
+    });
+
+    this.app.post('/api/command/run', async (req, res) => {
+      const id = typeof req.body?.id === 'string' ? req.body.id : '';
+      if (!this.deps.commands || !id) {
+        res.status(400).json({ error: 'Unknown action' });
+        return;
+      }
+      try {
+        res.json(await this.deps.commands.run(id));
+      } catch (err) {
+        res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
       }
     });
 
@@ -1553,6 +1640,23 @@ export class RemoteApiServer {
             d.action === 'down' || d.action === 'up' || d.action === 'double' ? d.action : 'click',
           );
           break;
+        case 'timer_start':
+          if (Number(d.minutes) > 0) this.deps.timers?.start(Number(d.minutes), typeof d.label === 'string' ? d.label : undefined);
+          break;
+        case 'timer_pause':
+          if (typeof d.id === 'string') this.deps.timers?.pause(d.id, Boolean(d.paused));
+          break;
+        case 'timer_cancel':
+          if (typeof d.id === 'string') this.deps.timers?.cancel(d.id);
+          break;
+        case 'privacy_blur':
+          this.deps.onPrivacyBlur?.(Boolean(d.on));
+          break;
+        case 'keep_awake': {
+          const m = d.minutes;
+          this.deps.onKeepAwake?.(m === null || m === undefined || m === false ? null : Math.max(0, Math.min(24 * 60, Number(m) || 0)));
+          break;
+        }
         case 'screen_start':
           this.startScreenStream(ws, d.fps, d.maxWidth, d.quality);
           break;

@@ -67,7 +67,15 @@ export class AuthService {
     return false;
   }
 
-  async createPairingInfo(port: number, pcName = os.hostname()): Promise<PairingInfo> {
+  /**
+   * `relay` (when the internet relay is configured) rides inside the QR so the
+   * phone can reach this PC from anywhere — the key never touches a server.
+   */
+  async createPairingInfo(
+    port: number,
+    pcName = os.hostname(),
+    relay: { u: string; a: string; p: string; k: string } | null = null,
+  ): Promise<PairingInfo> {
     const now = Date.now();
     if (!this.activePin || now >= this.pinExpiresAt - 30_000) {
       this.activePin = String(crypto.randomInt(100000, 999999));
@@ -83,9 +91,11 @@ export class AuthService {
       port,
       pin: this.activePin,
       pcName,
+      ...(relay ? { relay } : {}),
     });
     const qrDataUrl = await QRCode.toDataURL(qrPayload, {
-      width: 240,
+      width: relay ? 320 : 240,
+      errorCorrectionLevel: relay ? 'L' : 'M',
       margin: 2,
       color: { dark: '#090b10', light: '#ffffff' },
     });
@@ -99,6 +109,7 @@ export class AuthService {
       pcName,
       qrPayload,
       qrDataUrl,
+      relayIncluded: Boolean(relay),
     };
   }
 

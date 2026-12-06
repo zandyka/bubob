@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   ChevronUp,
+  Coffee,
   ClipboardList,
   House,
   Inbox,
@@ -671,6 +672,7 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
                   micMuted={snapshot.mic.muted}
                   isRecording={isRecording}
                   standbyActive={snapshot.standbyActive}
+                  keepAwake={snapshot.keepAwakeUntil !== null}
                   onToggleRecording={() => (isRecording ? stopRecording() : void startRecording())}
                   onClose={collapse}
                 />
@@ -756,6 +758,7 @@ function ExpandedHeader({
   micMuted,
   isRecording,
   standbyActive,
+  keepAwake,
   onToggleRecording,
   onClose,
 }: {
@@ -768,6 +771,7 @@ function ExpandedHeader({
   micMuted: boolean;
   isRecording: boolean;
   standbyActive: boolean;
+  keepAwake: boolean;
   onToggleRecording: () => void;
   onClose: () => void;
 }) {
@@ -869,6 +873,16 @@ function ExpandedHeader({
           }`}
         >
           <Monitor className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />
+        </button>
+        <button
+          type="button"
+          title={keepAwake ? 'Keep Awake is on — click to let the PC sleep' : 'Keep Awake (no sleep, screen stays on)'}
+          onClick={() => void window.bubob?.setKeepAwake(keepAwake ? null : 0)}
+          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+            keepAwake ? 'bg-orange-500/20 text-orange-300' : 'text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.06]'
+          }`}
+        >
+          <Coffee className="w-[13.5px] h-[13.5px]" strokeWidth={1.7} />
         </button>
         <button
           type="button"

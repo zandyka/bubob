@@ -3,6 +3,9 @@ import {
   AgentCli,
   AgentRun,
   AppSettings,
+  CommandResult,
+  PortItem,
+  TimerItem,
   MonevBridgeState,
   CalendarEventItem,
   ClipboardState,
@@ -153,6 +156,22 @@ export interface BubobDesktopApi {
   // Phone mirror (scrcpy)
   mirrorPhone: (mode: 'wifi' | 'usb') => Promise<{ ok: boolean; message: string }>;
   getPhoneAddresses: () => Promise<string[]>;
+  // Internet relay (Supabase, end-to-end sealed) + Keep Awake
+  getRelaySetupSql: () => Promise<string>;
+  resetRelayKeys: () => Promise<boolean>;
+  checkRelay: (url: string, anonKey: string) => Promise<{ url: string | null; keyProblem: string | null }>;
+  setKeepAwake: (minutes: number | null) => Promise<number | null>;
+  // Windows toolkit
+  commandQuery: (text: string) => Promise<CommandResult[]>;
+  commandRun: (id: string, text: string) => Promise<{ ok: boolean; message?: string; stay?: boolean; confirm?: boolean; value?: string }>;
+  commandHide: () => void;
+  onCommandOpen: (callback: () => void) => () => void;
+  startTimer: (minutes: number, label?: string) => Promise<TimerItem>;
+  pauseTimer: (id: string, paused: boolean) => Promise<void>;
+  cancelTimer: (id: string) => Promise<void>;
+  listPorts: () => Promise<PortItem[]>;
+  killProcess: (pid: number) => Promise<PortItem[]>;
+  setPrivacyBlur: (on?: boolean) => Promise<boolean>;
   // Tray Control Center
   openControlCenter: (section?: ControlSection) => Promise<void>;
   onControlNavigate: (callback: (section: ControlSection) => void) => () => void;
@@ -272,6 +291,24 @@ const api: BubobDesktopApi = {
   monevCommand: (action, payload) => ipcRenderer.invoke('bubob:monev:command', action, payload),
   mirrorPhone: (mode) => ipcRenderer.invoke('bubob:phone:mirror', mode),
   getPhoneAddresses: () => ipcRenderer.invoke('bubob:phone:addresses'),
+  getRelaySetupSql: () => ipcRenderer.invoke('bubob:relay:sql'),
+  resetRelayKeys: () => ipcRenderer.invoke('bubob:relay:reset'),
+  checkRelay: (url, anonKey) => ipcRenderer.invoke('bubob:relay:check', url, anonKey),
+  setKeepAwake: (minutes) => ipcRenderer.invoke('bubob:keep-awake', minutes),
+  commandQuery: (text) => ipcRenderer.invoke('bubob:command:query', text),
+  commandRun: (id, text) => ipcRenderer.invoke('bubob:command:run', id, text),
+  commandHide: () => ipcRenderer.send('bubob:command:hide'),
+  onCommandOpen: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('bubob:command:open', listener);
+    return () => ipcRenderer.removeListener('bubob:command:open', listener);
+  },
+  startTimer: (minutes, label) => ipcRenderer.invoke('bubob:timers:start', minutes, label),
+  pauseTimer: (id, paused) => ipcRenderer.invoke('bubob:timers:pause', id, paused),
+  cancelTimer: (id) => ipcRenderer.invoke('bubob:timers:cancel', id),
+  listPorts: () => ipcRenderer.invoke('bubob:ports:list'),
+  killProcess: (pid) => ipcRenderer.invoke('bubob:ports:kill', pid),
+  setPrivacyBlur: (on) => ipcRenderer.invoke('bubob:privacy:set', on),
   openControlCenter: (section) => ipcRenderer.invoke('bubob:control:open', section),
   onControlNavigate: (callback) => {
     const listener = (_evt: Electron.IpcRendererEvent, section: ControlSection) => callback(section);

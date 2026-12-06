@@ -228,6 +228,9 @@ export class WidgetDataService {
     return this.getState();
   }
 
+  /** Last geocoded weather city — prayer times follow it when no coordinates are set. */
+  lastLocation: { name: string; latitude: number; longitude: number } | null = null;
+
   async refreshWeather(city: string): Promise<WeatherWidgetData | null> {
     const q = city.trim() || 'Jakarta';
     try {
@@ -240,6 +243,7 @@ export class WidgetDataService {
       };
       const loc = geo.results?.[0];
       if (!loc) return this.state.weather;
+      this.lastLocation = { name: loc.name, latitude: loc.latitude, longitude: loc.longitude };
 
       const [wRes, aqiRes] = await Promise.all([
         fetch(

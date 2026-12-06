@@ -146,6 +146,21 @@ export function DesignGallery() {
       preview: { snapshot: { ...quiet, appearance: { ...quiet.appearance, eyeStyle: 'pixel' } } },
     },
     {
+      title: 'Live activity — Maghrib soon',
+      h: 90,
+      preview: {
+        snapshot: {
+          ...quiet,
+          prayer: {
+            label: 'Jakarta',
+            date: '2026-12-06',
+            times: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: Date.now() + 7 * 60_000, isha: 0 },
+            next: { name: 'maghrib', at: Date.now() + 7 * 60_000 },
+          },
+        },
+      },
+    },
+    {
       title: 'Live activity — Monev due',
       h: 90,
       preview: { snapshot: { ...quiet, monev: { ...quiet.monev, todayReminderTime: '00:00' } } },
