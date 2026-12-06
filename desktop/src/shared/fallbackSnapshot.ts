@@ -182,7 +182,7 @@ export const FALLBACK_SNAPSHOT: HubSnapshot = {
   agentFeed: { label: '', sessionId: null, lines: [], vibecode: null },
   agentRuns: [],
   agentWorkspaces: [],
-  defaultAgentCli: 'claude_code',
+  defaultAgentCli: 'antigravity',
   brand: {
     appName: 'Bubob',
     tagline: 'Glass Notch · AI Monitor · Phone Deck',

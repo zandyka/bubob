@@ -176,7 +176,7 @@ export function AgentsSection({ snapshot, runs }: { snapshot: HubSnapshot; runs:
               onChange={(v) => void patch({ allowPhoneAgentPrompts: v })}
             />
           </Row>
-          <Row title="Needs the CLI installed" desc="Bubob runs claude, codex or gemini from your PATH, the same as typing it in a terminal." />
+          <Row title="Needs the CLI installed" desc="Bubob runs agy (Antigravity), claude, codex or gemini from your PATH inside the selected project folder." />
         </Group>
       )}
     </div>

@@ -178,11 +178,12 @@ void main() {
     expect(snap.agentRuns.single.endedAt, isNull);
     expect(snap.agentWorkspaces, ['D:/code/app', 'C:/work/site']);
     expect(snap.defaultAgentCli, 'codex');
+    expect(agentCliLabel('antigravity'), 'Antigravity');
     expect(agentCliLabel('claude_code'), 'Claude Code');
 
     const empty = HubSnapshot();
     expect(empty.agentFeed.lines, isEmpty);
     expect(empty.agentRuns, isEmpty);
-    expect(HubSnapshot.fromJson(const {}).defaultAgentCli, 'claude_code');
+    expect(HubSnapshot.fromJson(const {}).defaultAgentCli, 'antigravity');
   });
 }

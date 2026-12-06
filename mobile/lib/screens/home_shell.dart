@@ -79,11 +79,39 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final ctrl = context.watch<RemoteController>();
-    final snap = ctrl.snapshot;
-    final timer = snap.shutdownTimer;
-    final mood = _pokeMood ?? moodForHub(snap, connected: ctrl.isConnected);
-    final playing = snap.media.active && snap.media.status == 'playing';
+    final header = context.select<
+        RemoteController,
+        ({
+          bool connected,
+          String appName,
+          String pcName,
+          String? lastError,
+          BubobMood mood,
+          bool playing,
+          bool liveTalkActive,
+          double liveTalkLevel,
+          bool timerActive,
+          String? timerAction,
+          int timerRemaining,
+        })>((c) {
+      final s = c.snapshot;
+      return (
+        connected: c.isConnected,
+        appName: s.appName,
+        pcName: s.pcName,
+        lastError: c.lastError,
+        mood: moodForHub(s, connected: c.isConnected),
+        playing: s.media.active && s.media.status == 'playing',
+        liveTalkActive: c.liveTalkActive,
+        liveTalkLevel: c.liveTalkLevel,
+        timerActive: s.shutdownTimer.active,
+        timerAction: s.shutdownTimer.action,
+        timerRemaining: s.shutdownTimer.remainingSec,
+      );
+    });
+    final ctrl = context.read<RemoteController>();
+    final mood = _pokeMood ?? header.mood;
+    final playing = header.playing;
 
     return Scaffold(
       backgroundColor: NexoColors.bg,
@@ -110,7 +138,7 @@ class _HomeShellState extends State<HomeShell> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          snap.appName,
+                          header.appName,
                           style: const TextStyle(
                             color: NexoColors.textPrimary,
                             fontWeight: FontWeight.w600,
@@ -127,13 +155,13 @@ class _HomeShellState extends State<HomeShell> {
                               height: 6,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: ctrl.isConnected ? NexoColors.success : NexoColors.textMuted,
+                                color: header.connected ? NexoColors.success : NexoColors.textMuted,
                               ),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                ctrl.isConnected ? snap.pcName : (ctrl.lastError ?? 'Reconnecting…'),
+                                header.connected ? header.pcName : (header.lastError ?? 'Reconnecting…'),
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 12, color: NexoColors.textSecondary),
                               ),
@@ -143,7 +171,7 @@ class _HomeShellState extends State<HomeShell> {
                       ],
                     ),
                   ),
-                  if (!ctrl.isConnected)
+                  if (!header.connected)
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       onPressed: () => ctrl.connect(),
@@ -158,7 +186,14 @@ class _HomeShellState extends State<HomeShell> {
                       side: const BorderSide(color: NexoColors.border),
                     ),
                     onSelected: (val) {
-                      if (val == 'unpair') ctrl.unpair();
+                      if (val == 'unpair') {
+                        // Wait for PopupMenuRoute to finish popping before swapping root HomeShell
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          Navigator.of(context).popUntil((r) => r.isFirst);
+                          ctrl.unpair();
+                        });
+                      }
                       if (val == 'reconnect') ctrl.connect();
                     },
                     itemBuilder: (_) => const [
@@ -182,20 +217,20 @@ class _HomeShellState extends State<HomeShell> {
               curve: Curves.easeOutCubic,
               child: Column(
                 children: [
-                  if (ctrl.liveTalkActive)
+                  if (header.liveTalkActive)
                     _LiveCapsule(
                       dotColor: NexoColors.danger,
                       icon: Icons.mic_rounded,
                       text: 'Your voice is playing on the PC',
-                      level: ctrl.liveTalkLevel,
+                      level: header.liveTalkLevel,
                       actionLabel: 'Stop',
                       onAction: () => ctrl.stopLiveTalk(),
                     ),
-                  if (timer.active)
+                  if (header.timerActive)
                     _LiveCapsule(
                       dotColor: NexoColors.accent,
                       icon: Icons.power_settings_new_rounded,
-                      text: '${timer.action} in ${formatClock(timer.remainingSec)}',
+                      text: '${header.timerAction ?? 'power'} in ${formatClock(header.timerRemaining)}',
                       mono: true,
                       actionLabel: 'Cancel',
                       onAction: () => ctrl.cancelPowerTimer(),
@@ -204,7 +239,15 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
 
-            Expanded(child: IndexedStack(index: _index, children: _tabs)),
+            Expanded(
+              child: IndexedStack(
+                index: _index,
+                children: [
+                  for (var i = 0; i < _tabs.length; i++)
+                    TickerMode(enabled: _index == i, child: _tabs[i]),
+                ],
+              ),
+            ),
 
             // Floating dock
             Padding(

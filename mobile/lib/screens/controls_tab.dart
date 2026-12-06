@@ -343,32 +343,88 @@ class _ControlsTabState extends State<ControlsTab> {
 
               if (ctrl.snapshot.audioOutputs.length > 1) ...[
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: ctrl.snapshot.audioOutputs
-                          .where((d) => d.isDefault)
-                          .map((d) => d.id)
-                          .firstOrNull ??
-                      ctrl.snapshot.audioOutputs.first.id,
-                  dropdownColor: NexoColors.surfaceRaised,
-                  isExpanded: true,
-                  style: const TextStyle(fontSize: 12, color: NexoColors.textPrimary),
-                  decoration: InputDecoration(
-                    labelText: 'Output device',
-                    labelStyle: const TextStyle(fontSize: 11, color: NexoColors.textSecondary),
-                    isDense: true,
-                    filled: true,
-                    fillColor: NexoColors.surfaceGlass,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(9),
-                      borderSide: const BorderSide(color: NexoColors.border),
-                    ),
-                  ),
-                  items: ctrl.snapshot.audioOutputs
-                      .map((d) => DropdownMenuItem(value: d.id, child: Text(d.name, overflow: TextOverflow.ellipsis)))
-                      .toList(),
-                  onChanged: (id) {
-                    if (id != null) ctrl.setAudioOutputDevice(id);
+                Builder(
+                  builder: (ctx) {
+                    final outputs = ctrl.snapshot.audioOutputs;
+                    final current = outputs.where((d) => d.isDefault).firstOrNull ?? outputs.first;
+                    return Material(
+                      color: NexoColors.surfaceGlass,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          showModalBottomSheet<void>(
+                            context: ctx,
+                            backgroundColor: NexoColors.surface,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                              side: BorderSide(color: NexoColors.border),
+                            ),
+                            builder: (sheetCtx) => SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    const Text(
+                                      'Output device',
+                                      style: TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    for (final dev in outputs)
+                                      ListTile(
+                                        dense: true,
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                                        leading: Icon(
+                                          dev.id == current.id ? Icons.check_circle_rounded : Icons.volume_up_outlined,
+                                          size: 18,
+                                          color: dev.id == current.id ? NexoColors.accent : NexoColors.textMuted,
+                                        ),
+                                        title: Text(
+                                          dev.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: dev.id == current.id ? NexoColors.textPrimary : NexoColors.textSecondary,
+                                          ),
+                                        ),
+                                        onTap: () {
+                                          Navigator.pop(sheetCtx);
+                                          ctrl.setAudioOutputDevice(dev.id);
+                                        },
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: NexoColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.speaker_outlined, size: 16, color: NexoColors.textSecondary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  current.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.5, color: NexoColors.textPrimary),
+                                ),
+                              ),
+                              const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: NexoColors.textMuted),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
                   },
                 ),
               ],

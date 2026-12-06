@@ -49,6 +49,8 @@ class _RootGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPaired = context.select<RemoteController, bool>((c) => c.isPaired);
-    return isPaired ? const HomeShell() : const PairingScreen();
+    return isPaired
+        ? const HomeShell(key: ValueKey('home_shell'))
+        : const PairingScreen(key: ValueKey('pairing_screen'));
   }
 }

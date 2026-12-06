@@ -184,6 +184,69 @@ let latestMedia: MediaNowPlaying = {
   timestamp: Date.now(),
 };
 
+/* ── Auto-discovered + user-configured project workspaces (cached 60s for zero lag) ── */
+let discoveredWorkspacesCache: { at: number; dirs: string[] } = { at: 0, dirs: [] };
+
+function getEffectiveAgentWorkspaces(): string[] {
+  const now = Date.now();
+  if (now - discoveredWorkspacesCache.at > 60_000) {
+    const found: string[] = [];
+    const seen = new Set<string>();
+    const addDir = (dir: string) => {
+      try {
+        const resolved = path.resolve(dir);
+        const key = resolved.toLowerCase();
+        if (seen.has(key)) return;
+        if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) return;
+        seen.add(key);
+        found.push(resolved);
+      } catch {
+        // skip inaccessible dir
+      }
+    };
+
+    // Always include current Bubob workspace first if present
+    const bubobRoot = path.resolve(__dirname, '../../..');
+    addDir(bubobRoot);
+
+    // Scan common coding parent roots (e.g. d:\coding, ~/coding, ~/projects)
+    const parentOfBubob = path.dirname(bubobRoot);
+    const scanRoots = [
+      parentOfBubob,
+      path.join(os.homedir(), 'coding'),
+      path.join(os.homedir(), 'projects'),
+      path.join(os.homedir(), 'Projects'),
+    ];
+    for (const root of scanRoots) {
+      try {
+        if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) continue;
+        // Avoid scanning drive roots like C:\ or user home directly
+        if (path.dirname(root) === root || root.toLowerCase() === os.homedir().toLowerCase()) continue;
+        const entries = fs.readdirSync(root, { withFileTypes: true });
+        for (const e of entries) {
+          if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') continue;
+          addDir(path.join(root, e.name));
+          if (found.length >= 50) break;
+        }
+      } catch {
+        // ignore
+      }
+      if (found.length >= 50) break;
+    }
+    discoveredWorkspacesCache = { at: now, dirs: found };
+  }
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const dir of [...settings.agentWorkspaces, ...discoveredWorkspacesCache.dirs]) {
+    const key = path.resolve(dir).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(dir);
+  }
+  return out;
+}
+
 function buildSnapshot(): HubSnapshot {
   return {
     pcName: os.hostname(),
@@ -239,7 +302,7 @@ function buildSnapshot(): HubSnapshot {
     appearance: settings.appearance,
     agentFeed: agentMonitor.getFeed(),
     agentRuns: agentRunner?.list() ?? [],
-    agentWorkspaces: settings.agentWorkspaces,
+    agentWorkspaces: getEffectiveAgentWorkspaces(),
     defaultAgentCli: settings.defaultAgentCli,
     brand: settings.brand,
   };
@@ -336,13 +399,34 @@ function pushAgentRuns(runs: ReturnType<AgentRunnerService['list']>): void {
   apiServer?.broadcast('agent_runs', runs);
 }
 
-function pushSnapshotToUi(): void {
-  const snap = buildSnapshot();
-  for (const win of [mainWindow, overlayWindow, standbyWindow, controlWindow]) {
-    if (win && !win.isDestroyed()) {
-      win.webContents.send('bubob:snapshot', snap);
-    }
+let snapshotPushTimer: NodeJS.Timeout | null = null;
+let lastSnapshotPushAt = 0;
+
+function flushSnapshotToUi(): void {
+  if (snapshotPushTimer) {
+    clearTimeout(snapshotPushTimer);
+    snapshotPushTimer = null;
   }
+  lastSnapshotPushAt = Date.now();
+  const activeWins = [mainWindow, overlayWindow, standbyWindow, controlWindow].filter(
+    (w): w is BrowserWindow => Boolean(w && !w.isDestroyed() && w.isVisible()),
+  );
+  if (activeWins.length === 0) return;
+  const snap = buildSnapshot();
+  for (const win of activeWins) {
+    win.webContents.send('bubob:snapshot', snap);
+  }
+}
+
+/** Coalesces rapid snapshot pushes to max ~6 Hz so bursts never stall Electron IPC or cause UI flicker. */
+function pushSnapshotToUi(): void {
+  const elapsed = Date.now() - lastSnapshotPushAt;
+  if (elapsed >= 160 && !snapshotPushTimer) {
+    flushSnapshotToUi();
+    return;
+  }
+  if (snapshotPushTimer) return;
+  snapshotPushTimer = setTimeout(flushSnapshotToUi, Math.max(40, 160 - elapsed));
 }
 
 /** Droppy-style heads-up: briefly morphs the notch to show a volume/brightness/battery/mic change. */
@@ -1003,7 +1087,7 @@ function setupIpc(): void {
 
   // AI console: headless agent runs + workspaces
   ipcMain.handle('bubob:agents:run', (_evt, input: { cli: AgentCli; prompt: string; cwd?: string }) => {
-    const cwd = AgentRunnerService.resolveCwd(input.cwd, settings.agentWorkspaces);
+    const cwd = AgentRunnerService.resolveCwd(input.cwd, getEffectiveAgentWorkspaces());
     return agentRunner.run(input.cli, input.prompt, cwd);
   });
   ipcMain.handle('bubob:agents:stop', (_evt, id: string) => agentRunner.stop(id));
@@ -1562,6 +1646,7 @@ async function bootstrap(): Promise<void> {
     shutdownTimer,
     system: systemAdapter,
     getSettings: () => settings,
+    getAgentWorkspaces: () => getEffectiveAgentWorkspaces(),
     onUpdateSettings: (partial) => {
       settings = { ...settings, ...partial };
       storage.saveSettings(settings);
@@ -1681,15 +1766,17 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  // Polling Loop 1: Active window, Screen Time, Live AI Agents, Auto-Standby Idle, Reminders (every 2s)
+  // Polling Loop 1: Active window, Screen Time, Live AI Agents, Auto-Standby Idle, Reminders (every 3s)
   let lastFeedKey = '';
+  let lastCodingKey = '';
+  let lastAgentsKey = '';
   let autoStandbyArmed = true;
   setInterval(async () => {
     try {
       notificationCenter.tick();
       const win = await winHelper.getActiveWindow();
-      const coding = codingTracker.recordSample(win, 2);
-      widgetData.recordScreenTime(2, win.idleMs);
+      const coding = codingTracker.recordSample(win, 3);
+      widgetData.recordScreenTime(3, win.idleMs);
 
       // Auto-enter Bubob Full-Screen Standby Lock Display on idle (never interrupts fullscreen apps/games)
       if (win.idleMs < 5000) {
@@ -1706,58 +1793,85 @@ async function bootstrap(): Promise<void> {
       }
 
       const agents = agentMonitor.poll();
-      apiServer.broadcast('coding', coding);
-      apiServer.broadcast('agents', agents);
+      const hasPhone = apiServer.getConnectedCount() > 0;
+      const agentsKey = agents.map((a) => `${a.id}:${a.status}:${a.updatedAt}`).join('|');
       const feed = agentMonitor.getFeed();
       const v = feed.vibecode;
       const feedKey = `${feed.sessionId}:${feed.lines.length}:${feed.lines[feed.lines.length - 1]?.text ?? ''}:${v?.focus ?? ''}:${v?.steps.map((s) => s.status).join(',') ?? ''}:${v?.latestDiff?.fileName ?? ''}:${v?.totalAdded ?? 0}:${v?.latestCommand?.status ?? ''}`;
-      if (feedKey !== lastFeedKey) {
+
+      if (hasPhone) {
+        const codingKey = `${coding.isCodingNow}:${coding.activeApp}:${coding.activeProject}:${Math.floor(coding.todaySeconds / 15)}`;
+        if (codingKey !== lastCodingKey) {
+          lastCodingKey = codingKey;
+          apiServer.broadcast('coding', coding);
+        }
+        if (agentsKey !== lastAgentsKey) {
+          lastAgentsKey = agentsKey;
+          apiServer.broadcast('agents', agents);
+        }
+        if (feedKey !== lastFeedKey) {
+          lastFeedKey = feedKey;
+          apiServer.broadcast('agent_feed', feed);
+        }
+      } else {
+        lastAgentsKey = agentsKey;
         lastFeedKey = feedKey;
-        apiServer.broadcast('agent_feed', feed);
       }
     } catch {
       // win-helper busy/restarting
     }
-  }, 2000);
+  }, 3000);
 
-  // Polling Loop 2: Clipboard History Watcher (text, links, Windows Explorer files, images — every 900ms)
+  // Polling Loop 2: Clipboard History Watcher (every 1.8s — skips unchanged text and skips image decode unless an image is present)
+  let lastClipText = '';
+  let lastClipFile = '';
   setInterval(() => {
     try {
+      const formats = clipboard.availableFormats();
       if (process.platform === 'win32' && clipboard.has('FileNameW')) {
         const rawBuf = clipboard.readBuffer('FileNameW');
         const filePath = rawBuf.toString('ucs2').replace(/\0+$/, '').trim();
-        if (filePath) {
+        if (filePath && filePath !== lastClipFile) {
+          lastClipFile = filePath;
           clipboardHistory.recordText(filePath);
           return;
         }
       }
       const txt = clipboard.readText();
       if (txt && txt.trim()) {
-        clipboardHistory.recordText(txt);
-      } else {
-        const img = clipboard.readImage();
-        if (!img.isEmpty()) {
+        if (txt !== lastClipText) {
+          lastClipText = txt;
+          clipboardHistory.recordText(txt);
+        }
+        return;
+      }
+      // Only decode clipboard image if OS actually advertises an image format (prevents constant PNG re-encoding lag)
+      const hasImageFormat = formats.some((f) => /image\/|png|jpeg|bmp|dib/i.test(f));
+      if (!hasImageFormat) return;
+      const img = clipboard.readImage();
+      if (!img.isEmpty()) {
+        const pngBuf = img.toPNG();
+        if (pngBuf.length > 0 && !screenshotSync.hasHash(pngBuf)) {
           const resized = img.getSize().width > 420 ? img.resize({ width: 420 }) : img;
           clipboardHistory.recordImageDataUrl(resized.toDataURL());
-          // Auto-sync Windows screenshots (Win+Shift+S / PrtSc) to Phone Bubob!
-          const pngBuf = img.toPNG();
-          if (pngBuf.length > 0 && !screenshotSync.hasHash(pngBuf)) {
-            screenshotSync.recordFromBuffer({
-              buffer: pngBuf,
-              source: 'pc',
-              ext: 'png',
-              thumbnailDataUrl: makeThumbnailDataUrl(img),
-            });
-          }
+          screenshotSync.recordFromBuffer({
+            buffer: pngBuf,
+            source: 'pc',
+            ext: 'png',
+            thumbnailDataUrl: makeThumbnailDataUrl(img),
+          });
         }
       }
     } catch {
       // ignore clipboard lock contention
     }
-  }, 900);
+  }, 1800);
 
-  // Polling Loop 3: Telemetry, Media + Synced Lyrics, Audio, Mic/Call state, System Quick (every 1.5s)
+  // Polling Loop 3: Telemetry, Media + Synced Lyrics, Mic/Call state, System Quick (every 2.5s)
   let tickCount = 0;
+  let lastMediaKey = '';
+  let lastLyricsKey = '';
+  let lastMicKey = '';
   setInterval(async () => {
     tickCount++;
     try {
@@ -1798,19 +1912,33 @@ async function bootstrap(): Promise<void> {
       }
 
       pushSnapshotToUi();
-      apiServer.broadcast('telemetry', latestTelemetry);
-      apiServer.broadcast('media', latestMedia);
-      apiServer.broadcast('lyrics', lyrics);
-      apiServer.broadcast('mic', latestMic);
+      if (apiServer.getConnectedCount() > 0) {
+        apiServer.broadcast('telemetry', latestTelemetry);
+        const mediaKey = `${media.active}:${media.status}:${media.title}:${media.artist}:${Math.floor(media.positionSec / 3)}`;
+        if (mediaKey !== lastMediaKey) {
+          lastMediaKey = mediaKey;
+          apiServer.broadcast('media', latestMedia);
+        }
+        const lyricsKey = `${lyrics.trackKey}:${lyrics.activeLineIndex}:${lyrics.activeLineText}`;
+        if (lyricsKey !== lastLyricsKey) {
+          lastLyricsKey = lyricsKey;
+          apiServer.broadcast('lyrics', lyrics);
+        }
+        const micKey = `${latestMic.muted}:${latestMic.inUse}:${latestMic.volume}`;
+        if (micKey !== lastMicKey) {
+          lastMicKey = micKey;
+          apiServer.broadcast('mic', latestMic);
+        }
+      }
     } catch {
       // Ignore transient poll errors
     }
-  }, 1500);
+  }, 2500);
 
-  // Polling Loop 3b: Master volume watcher for the notch HUD (every 700ms).
-  // Only a tiny `bubob:hud` event is sent on change; the full snapshot rides the 1.5s loop.
+  // Polling Loop 3b: Master volume watcher for the notch HUD (every 1s).
   let audioPollInFlight = false;
   let audioTick = 0;
+  let lastAudioKey = '';
   setInterval(async () => {
     if (audioPollInFlight) return;
     audioPollInFlight = true;
@@ -1818,15 +1946,20 @@ async function bootstrap(): Promise<void> {
       const audio = await winHelper.getAudioState();
       sendHud(diffAudioHud(latestAudio, audio));
       latestAudio = audio;
-      // keep phone mixer fresh at the old ~4.5s cadence
       audioTick++;
-      if (audioTick % 6 === 0) apiServer.broadcast('audio', latestAudio);
+      if (audioTick % 5 === 0 && apiServer.getConnectedCount() > 0) {
+        const audioKey = `${audio.masterVolume}:${audio.masterMuted}:${audio.apps.length}`;
+        if (audioKey !== lastAudioKey) {
+          lastAudioKey = audioKey;
+          apiServer.broadcast('audio', latestAudio);
+        }
+      }
     } catch {
       // win-helper busy
     } finally {
       audioPollInFlight = false;
     }
-  }, 700);
+  }, 1000);
 
   // Polling Loop 4: AI logs & Site Monitors (every 30s)
   setInterval(async () => {

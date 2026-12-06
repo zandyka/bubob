@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notchModules: { ...DEFAULT_NOTCH_MODULES },
   appearance: { ...DEFAULT_APPEARANCE },
   agentWorkspaces: [],
-  defaultAgentCli: 'claude_code',
+  defaultAgentCli: 'antigravity',
   allowPhoneAgentPrompts: false,
   scrcpyPath: '',
   islandOpacity: 0.78,

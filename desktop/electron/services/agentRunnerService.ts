@@ -1,4 +1,5 @@
 import { ChildProcess, spawn } from 'child_process';
+import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { AgentCli, AgentLogLine, AgentRun } from '../../shared/types';
@@ -12,20 +13,37 @@ interface CliSpec {
   command: string;
   args: string[];
   json: boolean;
+  /** When true, pass prompt via `-p=<text>` with shell:false instead of stdin. */
+  promptAsFlag?: boolean;
+}
+
+function resolveAgyCommand(): string {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    const direct = path.join(local, 'agy', 'bin', 'agy.exe');
+    if (fs.existsSync(direct)) return direct;
+  }
+  return 'agy';
 }
 
 /**
- * Prompts are written to stdin, never interpolated into the command line, so a
- * prompt can't inject shell syntax. `shell: true` is only needed so Windows can
- * resolve npm `.cmd` shims; the args themselves are fixed constants.
+ * Prompts are never interpolated into a shell string: `agy` runs with `shell: false`
+ * passing `-p=<prompt>` directly in argv; other CLIs receive prompts over stdin.
  */
 export const CLI_SPECS: Record<AgentCli, CliSpec> = {
+  antigravity: {
+    command: resolveAgyCommand(),
+    args: ['--output-format', 'stream-json', '--mode', 'auto'],
+    json: true,
+    promptAsFlag: true,
+  },
   claude_code: { command: 'claude', args: ['-p', '--output-format', 'stream-json', '--verbose'], json: true },
   codex: { command: 'codex', args: ['exec', '--skip-git-repo-check', '-'], json: false },
   gemini: { command: 'gemini', args: [], json: false },
 };
 
 export const CLI_LABEL: Record<AgentCli, string> = {
+  antigravity: 'Antigravity',
   claude_code: 'Claude Code',
   codex: 'Codex',
   gemini: 'Gemini CLI',
@@ -83,9 +101,10 @@ export class AgentRunnerService {
 
     let child: ChildProcess;
     try {
-      child = this.spawnFn(spec.command, spec.args, {
+      const spawnArgs = spec.promptAsFlag ? [...spec.args, `-p=${text}`] : spec.args;
+      child = this.spawnFn(spec.command, spawnArgs, {
         cwd,
-        shell: process.platform === 'win32',
+        shell: spec.promptAsFlag ? false : process.platform === 'win32',
         windowsHide: true,
         env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
       });
@@ -127,7 +146,11 @@ export class AgentRunnerService {
     });
 
     child.stdin?.on('error', () => undefined);
-    child.stdin?.end(`${text}\n`);
+    if (spec.promptAsFlag) {
+      child.stdin?.end();
+    } else {
+      child.stdin?.end(`${text}\n`);
+    }
 
     const timeout = setTimeout(() => {
       if (run.status === 'running') this.stop(run.id, 'Stopped after 20 minutes.');
@@ -166,7 +189,54 @@ export class AgentRunnerService {
     const trimmed = raw.trim();
     if (!trimmed) return;
     try {
-      const ev = JSON.parse(trimmed) as { type?: string; total_cost_usd?: number };
+      const ev = JSON.parse(trimmed) as Record<string, any>;
+      // Antigravity (`agy --output-format stream-json`) event schema
+      if (typeof ev.event === 'string') {
+        const now = Date.now();
+        if (ev.event === 'init') {
+          const cwdName = typeof ev.init?.cwd === 'string' ? path.basename(ev.init.cwd) : path.basename(run.cwd);
+          this.push(run, [{ id: `${run.id}-init`, kind: 'status', text: `Antigravity session · ${cwdName}`, at: now }]);
+          return;
+        }
+        if (ev.event === 'step_update' && ev.step_update) {
+          const su = ev.step_update as {
+            step_index?: number;
+            state?: string;
+            step_type?: string;
+            text_delta?: string;
+            tool_name?: string;
+            summary?: string;
+          };
+          if (typeof su.tool_name === 'string' && su.tool_name) {
+            this.push(run, [{ id: `${run.id}-st-${su.step_index ?? now}`, kind: 'tool', text: clip(su.summary || su.tool_name), at: now }]);
+            return;
+          }
+          if (typeof su.text_delta === 'string' && su.text_delta.trim()) {
+            // Merge consecutive text deltas into the last text line for smooth streaming
+            const last = run.lines[run.lines.length - 1];
+            if (last && last.kind === 'text' && last.id.startsWith(`${run.id}-ag-`)) {
+              last.text = clip(`${last.text}${su.text_delta}`, 220);
+              last.at = now;
+              this.scheduleNotify();
+            } else {
+              this.push(run, [{ id: `${run.id}-ag-${su.step_index ?? now}`, kind: 'text', text: clip(su.text_delta), at: now }]);
+            }
+          }
+          return;
+        }
+        if (ev.event === 'result' && ev.result) {
+          const r = ev.result as { status?: string; response?: string; error?: string; duration_seconds?: number };
+          const dur = typeof r.duration_seconds === 'number' ? ` · ${Math.round(r.duration_seconds)}s` : '';
+          if (r.status && r.status !== 'SUCCESS') {
+            this.push(run, [{ id: `${run.id}-res`, kind: 'error', text: clip(r.error || r.response || 'Antigravity error'), at: now }]);
+          } else {
+            this.push(run, [{ id: `${run.id}-res`, kind: 'result', text: `${clip(r.response || 'Done', 160)}${dur}`, at: now }]);
+          }
+          return;
+        }
+        return;
+      }
+
       if (ev.type === 'result' && typeof ev.total_cost_usd === 'number') run.costUsd = ev.total_cost_usd;
       this.push(run, claudeEventToLines(ev));
     } catch {

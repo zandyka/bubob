@@ -16,7 +16,7 @@ class AiConsoleCard extends StatefulWidget {
 }
 
 class _AiConsoleCardState extends State<AiConsoleCard> {
-  static const _clis = ['claude_code', 'codex', 'gemini'];
+  static const _clis = ['antigravity', 'claude_code', 'codex', 'gemini'];
   static const _visibleLines = 6;
 
   final TextEditingController _promptCtrl = TextEditingController();
@@ -99,6 +99,133 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
     } finally {
       if (mounted) setState(() => _stoppingId = null);
     }
+  }
+
+  void _openWorkspacePicker(BuildContext context, List<String> workspaces, String? current) {
+    if (workspaces.isEmpty) return;
+    HapticFeedback.selectionClick();
+    final filterCtrl = TextEditingController();
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NexoColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        side: BorderSide(color: NexoColors.border),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final q = filterCtrl.text.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? workspaces
+              : workspaces
+                  .where((w) => _folderName(w).toLowerCase().contains(q) || w.toLowerCase().contains(q))
+                  .toList();
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.65),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.folder_open_rounded, size: 17, color: NexoColors.accent),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Pilih Project / Workspace',
+                          style: TextStyle(color: NexoColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 14.5),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${workspaces.length}',
+                          style: NexoText.mono.copyWith(fontSize: 11.5, color: NexoColors.textMuted),
+                        ),
+                      ],
+                    ),
+                    if (workspaces.length > 6) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: filterCtrl,
+                        onChanged: (_) => setSheetState(() {}),
+                        style: const TextStyle(color: NexoColors.textPrimary, fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: 'Cari folder project…',
+                          hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 12.5),
+                          prefixIcon: const Icon(Icons.search_rounded, size: 17, color: NexoColors.textMuted),
+                          filled: true,
+                          fillColor: NexoColors.bg,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: NexoColors.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: NexoColors.border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: NexoColors.accent),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const Divider(color: NexoColors.borderSubtle, height: 1),
+                        itemBuilder: (_, i) {
+                          final w = filtered[i];
+                          final selected = w == current;
+                          return ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            leading: Icon(
+                              selected ? Icons.check_circle_rounded : Icons.folder_outlined,
+                              size: 18,
+                              color: selected ? NexoColors.accent : NexoColors.textMuted,
+                            ),
+                            title: Text(
+                              _folderName(w),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                color: NexoColors.textPrimary,
+                              ),
+                            ),
+                            subtitle: Text(
+                              w,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textMuted),
+                            ),
+                            onTap: () => Navigator.pop(ctx, w),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ).then((picked) {
+      filterCtrl.dispose();
+      if (picked != null && mounted) {
+        HapticFeedback.selectionClick();
+        setState(() => _cwd = picked);
+      }
+    });
   }
 
   @override
@@ -206,62 +333,74 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
           const Divider(color: NexoColors.borderSubtle, height: 1),
           const SizedBox(height: 12),
 
-          // Agent picker + workspace
-          Row(
-            children: [
-              for (final id in _clis) ...[
-                _AgentChip(
-                  label: agentCliLabel(id),
-                  selected: id == cli,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _cli = id);
-                  },
-                ),
-                const SizedBox(width: 6),
+          // Agent picker (scrollable so Antigravity + Claude Code + Codex + Gemini always fit cleanly)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final id in _clis) ...[
+                  _AgentChip(
+                    label: agentCliLabel(id),
+                    selected: id == cli,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _cli = id);
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                ],
               ],
-            ],
+            ),
           ),
-          if (snap.agentWorkspaces.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: NexoColors.bg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: NexoColors.border),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.folder_outlined, size: 16, color: NexoColors.textMuted),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: cwd,
-                        isExpanded: true,
-                        isDense: true,
-                        dropdownColor: NexoColors.surfaceRaised,
-                        iconEnabledColor: NexoColors.textSecondary,
-                        style: const TextStyle(fontSize: 12.5, color: NexoColors.textPrimary),
-                        items: [
-                          for (final w in snap.agentWorkspaces)
-                            DropdownMenuItem<String>(
-                              value: w,
-                              child: Text(_folderName(w), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _cwd = v);
-                        },
+          const SizedBox(height: 8),
+          // Project / Workspace picker (bottom sheet instead of DropdownButton to avoid overlay crashes)
+          Material(
+            color: NexoColors.bg,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: snap.agentWorkspaces.isEmpty
+                  ? null
+                  : () => _openWorkspacePicker(context, snap.agentWorkspaces, cwd),
+              child: Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: NexoColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.folder_outlined,
+                      size: 16,
+                      color: cwd != null ? NexoColors.accent : NexoColors.textMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        cwd != null ? _folderName(cwd) : 'Default workspace (tambah folder di PC)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: cwd != null ? NexoColors.textPrimary : NexoColors.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    if (snap.agentWorkspaces.isNotEmpty) ...[
+                      Text(
+                        '${snap.agentWorkspaces.length}',
+                        style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textMuted),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.unfold_more_rounded, size: 16, color: NexoColors.textSecondary),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ],
+          ),
           const SizedBox(height: 8),
 
           // Composer

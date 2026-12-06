@@ -56,7 +56,7 @@ export type Banner =
   | { kind: 'file'; file: TransferFileItem }
   | { kind: 'shot'; shot: SyncedScreenshotItem };
 
-const SPRING = 'cubic-bezier(0.3, 1.28, 0.5, 1)';
+const SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const HUD_MS = 1700;
 const SLEEP_AFTER_MS = 4000;
 const COLLAPSE_GRACE_MS = 380;
@@ -97,6 +97,7 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const dwellTimerRef = useRef<number | null>(null);
   const collapseTimerRef = useRef<number | null>(null);
+  const ignoreMouseTimerRef = useRef<number | null>(null);
   const sleepTimerRef = useRef<number | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
@@ -264,33 +265,50 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
     };
   }, [preview, appearance.personality, mode, hovered, flashMood]);
 
-  // Eyes glance toward the pointer, anywhere on screen
+  // Eyes glance toward the pointer (throttled to 200ms and paused while asleep/hidden to prevent lag)
   useEffect(() => {
-    if (preview || !modules.eyesFollowCursor || !snapshot.useMascot || mode === 'hidden' || mode === 'game') {
-      setLook({ x: 0, y: 0 });
+    if (
+      preview ||
+      !modules.eyesFollowCursor ||
+      !snapshot.useMascot ||
+      mode === 'hidden' ||
+      mode === 'sleep' ||
+      mode === 'game'
+    ) {
+      setLook((prev) => (prev.x === 0 && prev.y === 0 ? prev : { x: 0, y: 0 }));
       return;
     }
     let alive = true;
+    let inFlight = false;
     const id = window.setInterval(async () => {
-      const off = await window.bubob?.getCursorOffset();
-      if (!alive || !off) return;
-      const nx = Math.max(-1, Math.min(1, off.dx / 520));
-      const ny = Math.max(-1, Math.min(1, (off.dy - 40) / 360));
-      setLook((prev) =>
-        Math.abs(prev.x - nx) < 0.04 && Math.abs(prev.y - ny) < 0.04 ? prev : { x: nx, y: ny },
-      );
-    }, 90);
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const off = await window.bubob?.getCursorOffset();
+        if (!alive || !off) return;
+        const nx = Math.max(-1, Math.min(1, off.dx / 520));
+        const ny = Math.max(-1, Math.min(1, (off.dy - 40) / 360));
+        setLook((prev) =>
+          Math.abs(prev.x - nx) < 0.06 && Math.abs(prev.y - ny) < 0.06 ? prev : { x: nx, y: ny },
+        );
+      } finally {
+        inFlight = false;
+      }
+    }, 200);
     return () => {
       alive = false;
       window.clearInterval(id);
     };
-  }, [modules.eyesFollowCursor, snapshot.useMascot, mode]);
+  }, [preview, modules.eyesFollowCursor, snapshot.useMascot, mode]);
 
-  // Measure content so height morphs to the real size (no max-height lag)
+  // Measure content so height morphs to the real size without <2px jitter flicker
   useLayoutEffect(() => {
     const el = contentRef.current;
     if (!el) return;
-    const measure = () => setContentH(Math.ceil(el.scrollHeight));
+    const measure = () => {
+      const next = Math.ceil(el.scrollHeight);
+      setContentH((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -367,14 +385,16 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   const clearTimers = () => {
     if (dwellTimerRef.current) window.clearTimeout(dwellTimerRef.current);
     if (collapseTimerRef.current) window.clearTimeout(collapseTimerRef.current);
+    if (ignoreMouseTimerRef.current) window.clearTimeout(ignoreMouseTimerRef.current);
     dwellTimerRef.current = null;
     collapseTimerRef.current = null;
+    ignoreMouseTimerRef.current = null;
   };
 
   const handleMouseEnter = () => {
     if (preview) return;
-    window.bubob?.setIgnoreMouseEvents(false);
     clearTimers();
+    window.bubob?.setIgnoreMouseEvents(false);
     setHovered(true);
     setSleeping(false);
     if (!expanded && modules.hoverToExpand && activity.kind !== 'approval') {
@@ -393,7 +413,9 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
     if (expanded && !pinnedOpen && tab !== 'ask') {
       collapseTimerRef.current = window.setTimeout(collapse, COLLAPSE_GRACE_MS);
     }
-    window.bubob?.setIgnoreMouseEvents(true);
+    ignoreMouseTimerRef.current = window.setTimeout(() => {
+      window.bubob?.setIgnoreMouseEvents(true);
+    }, 65);
   };
 
   const handleShellClick = () => {
@@ -577,17 +599,19 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
             transitionTimingFunction: SPRING,
           }}
         >
-          {/* Album-art ambience: real blur inside the shell, never on the desktop */}
-          {snapshot.albumTint && isPlaying && snapshot.media.thumbnailDataUrl && mode === 'expanded' && (
-            <img
-              src={snapshot.media.thumbnailDataUrl}
-              alt=""
+          {/* Lightweight ambient tint (no blur-3xl GPU filter on transparent Windows layered window) */}
+          {snapshot.albumTint && isPlaying && mode === 'expanded' && (
+            <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.16] blur-3xl scale-150 saturate-150"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(65% 80% at 75% 0%, rgba(249,115,22,0.11) 0%, rgba(16,185,129,0.06) 45%, transparent 75%)',
+              }}
             />
           )}
 
-          <div ref={contentRef} key={`${mode}-${mode === 'expanded' ? tab : ''}`} className="relative" style={{ width }}>
+          <div ref={contentRef} className="relative" style={{ width }}>
             {mode === 'game' && (
               <div className="h-[26px] px-3.5 flex items-center justify-between gap-3 text-[11px] font-mono-num text-zinc-300">
                 <span className="text-orange-400 truncate max-w-[96px]">{snapshot.systemQuick.fullscreenApp || 'Game'}</span>

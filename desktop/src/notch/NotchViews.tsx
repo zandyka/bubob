@@ -266,13 +266,14 @@ export function NotchHome({
       <div className="grid grid-cols-[1.2fr_1fr] gap-2.5 items-stretch">
         {/* Left Hero Bento Card: Glowing Bubob Mascot + Live Vibecoding Progress */}
         <div className="rounded-[18px] bg-white/[0.045] ring-1 ring-inset ring-white/[0.07] p-3 flex items-center gap-3 min-h-[156px] min-w-0">
-          <div className="relative w-[70px] h-[70px] shrink-0 rounded-[20px] bg-[#0b0b0e] ring-1 ring-inset ring-white/[0.08] flex items-center justify-center">
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute -inset-1 rounded-[22px] blur-md transition-opacity duration-500 ${
-                anyWorking ? 'bg-orange-500/25 opacity-100' : 'bg-orange-500/12 opacity-70'
-              }`}
-            />
+          <div
+            className="relative w-[70px] h-[70px] shrink-0 rounded-[20px] bg-[#0b0b0e] ring-1 ring-inset ring-white/[0.08] flex items-center justify-center"
+            style={{
+              boxShadow: anyWorking
+                ? '0 0 18px -2px rgba(249,115,22,0.28)'
+                : '0 0 12px -4px rgba(249,115,22,0.14)',
+            }}
+          >
             <span className="relative flex items-center justify-center">{heroFace}</span>
           </div>
 

@@ -92,6 +92,7 @@ export interface ApiServerDeps {
   shutdownTimer: ShutdownTimerService;
   system: RemoteSystemAdapter;
   getSettings: () => AppSettings;
+  getAgentWorkspaces?: () => string[];
   onUpdateSettings?: (partial: Partial<AppSettings>) => AppSettings;
   onPhoneScreenshotBuffer?: (buf: Buffer, name?: string, mimeType?: string) => { item: unknown; copied: boolean };
   onStandbyToggle?: (active?: boolean) => boolean;
@@ -710,7 +711,7 @@ export class RemoteApiServer {
       }
       const parsed = z
         .object({
-          cli: z.enum(['claude_code', 'codex', 'gemini']),
+          cli: z.enum(['antigravity', 'claude_code', 'codex', 'gemini']),
           prompt: z.string().min(1).max(8000),
           cwd: z.string().max(1024).optional(),
         })
@@ -720,7 +721,8 @@ export class RemoteApiServer {
         return;
       }
       try {
-        const cwd = AgentRunnerService.resolveCwd(parsed.data.cwd, settings.agentWorkspaces);
+        const workspaces = this.deps.getAgentWorkspaces ? this.deps.getAgentWorkspaces() : settings.agentWorkspaces;
+        const cwd = AgentRunnerService.resolveCwd(parsed.data.cwd, workspaces);
         const run = runner.run(parsed.data.cli, parsed.data.prompt, cwd);
         res.json({ ok: true, run });
       } catch (err) {

@@ -36,6 +36,9 @@ class _PairingScreenState extends State<PairingScreen> {
       _scanning = false;
       _error = null;
     });
+    // Allow MobileScanner widget to unmount cleanly before _RootGate swaps screens
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    if (!mounted) return;
     try {
       await context.read<RemoteController>().pairWithQrJson(raw);
     } catch (e) {

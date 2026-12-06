@@ -48,6 +48,19 @@ export class AgentMonitorService {
   private externalSessions = new Map<string, LiveAgentSession>();
   /** Transcript file behind each detected session, for the notch AI console feed. */
   private sessionFiles = new Map<string, { file: string; format: 'claude' | 'antigravity' | 'generic' }>();
+  /** mtime-keyed cache so idle/unchanged transcript files do ZERO disk reads or JSON parsing. */
+  private parsedCache = new Map<
+    string,
+    {
+      file: string;
+      mtimeMs: number;
+      project: string;
+      latestSummary: string;
+      vibecode: VibecodeProgress | null;
+      lastType: string;
+      lastHasTools: boolean;
+    }
+  >();
   private feedCache: { key: string; feed: AgentFeed } | null = null;
 
   constructor(
@@ -175,9 +188,31 @@ export class AgentMonitorService {
     const ageMs = nowMs - best.mtimeMs;
     if (ageMs > 60 * 60 * 1000) return null; // Ignore stale sessions older than 1 hour
 
+    const sessionId = `antigravity:${best.id}`;
+    this.sessionFiles.set(sessionId, { file: best.file, format: 'antigravity' });
+
+    const cached = this.parsedCache.get(sessionId);
+    if (cached && cached.file === best.file && cached.mtimeMs === best.mtimeMs) {
+      const isWorking =
+        ageMs < 22_000 ||
+        cached.lastType === 'USER_INPUT' ||
+        (ageMs < 90_000 && (cached.lastHasTools || cached.vibecode?.latestCommand?.status === 'running'));
+      const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
+      const vibecode = cached.vibecode ? { ...cached.vibecode, status } : null;
+      return {
+        id: sessionId,
+        agent: 'antigravity',
+        label: 'Antigravity',
+        project: cached.project,
+        status,
+        latestSummary: cached.latestSummary,
+        updatedAt: best.mtimeMs,
+        vibecode,
+      };
+    }
+
     let latestSummary = 'Active Antigravity session';
     let lastType = '';
-    let lastSource = '';
     let lastHasTools = false;
     let vibecode: VibecodeProgress | null = null;
 
@@ -186,12 +221,10 @@ export class AgentMonitorService {
       for (let i = lines.length - 1; i >= 0; i--) {
         try {
           const obj = JSON.parse(lines[i]) as {
-            source?: string;
             type?: string;
             tool_calls?: unknown;
           };
           if (!lastType && obj.type) lastType = obj.type;
-          if (!lastSource && obj.source) lastSource = obj.source;
           if (obj.type === 'PLANNER_RESPONSE') {
             lastHasTools = Boolean(obj.tool_calls);
             break;
@@ -221,13 +254,23 @@ export class AgentMonitorService {
       (ageMs < 90_000 && (lastHasTools || vibecode?.latestCommand?.status === 'running'));
     const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
     if (vibecode) vibecode.status = status;
-    this.sessionFiles.set(`antigravity:${best.id}`, { file: best.file, format: 'antigravity' });
+    const project = vibecode?.project || best.id.slice(0, 8);
+
+    this.parsedCache.set(sessionId, {
+      file: best.file,
+      mtimeMs: best.mtimeMs,
+      project,
+      latestSummary,
+      vibecode,
+      lastType,
+      lastHasTools,
+    });
 
     return {
-      id: `antigravity:${best.id}`,
+      id: sessionId,
       agent: 'antigravity',
       label: 'Antigravity',
-      project: vibecode?.project || best.id.slice(0, 8),
+      project,
       status,
       latestSummary,
       updatedAt: best.mtimeMs,
@@ -260,6 +303,25 @@ export class AgentMonitorService {
     if (!best) return null;
     const ageMs = nowMs - best.mtimeMs;
     if (ageMs > 60 * 60 * 1000) return null;
+
+    const sessionId = `claude_code:${path.basename(best.file, '.jsonl')}`;
+    this.sessionFiles.set(sessionId, { file: best.file, format: 'claude' });
+    const cached = this.parsedCache.get(sessionId);
+    if (cached && cached.file === best.file && cached.mtimeMs === best.mtimeMs) {
+      const isWorking = ageMs < 18_000 && (cached.lastHasTools || cached.lastType === 'user');
+      const status: AgentRunStatus = isWorking ? 'working' : ageMs < 10 * 60 * 1000 ? 'completed' : 'idle';
+      const vibecode = cached.vibecode ? { ...cached.vibecode, status } : null;
+      return {
+        id: sessionId,
+        agent: 'claude_code',
+        label: 'Claude Code',
+        project: cached.project,
+        status,
+        latestSummary: cached.latestSummary,
+        updatedAt: best.mtimeMs,
+        vibecode,
+      };
+    }
 
     let latestSummary = 'Claude Code session';
     let lastRole = '';
@@ -318,13 +380,22 @@ export class AgentMonitorService {
     } catch {
       // ignore
     }
-    this.sessionFiles.set(`claude_code:${path.basename(best.file, '.jsonl')}`, { file: best.file, format: 'claude' });
+    const project = vibecode?.project || prettyProject;
+    this.parsedCache.set(sessionId, {
+      file: best.file,
+      mtimeMs: best.mtimeMs,
+      project,
+      latestSummary,
+      vibecode,
+      lastType: lastRole,
+      lastHasTools: hasToolUse,
+    });
 
     return {
-      id: `claude_code:${path.basename(best.file, '.jsonl')}`,
+      id: sessionId,
       agent: 'claude_code',
       label: 'Claude Code',
-      project: vibecode?.project || prettyProject,
+      project,
       status,
       latestSummary,
       updatedAt: best.mtimeMs,

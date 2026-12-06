@@ -940,6 +940,8 @@ class AgentRun {
 /// Friendly name for an agent CLI id.
 String agentCliLabel(String cli) {
   switch (cli) {
+    case 'antigravity':
+      return 'Antigravity';
     case 'claude_code':
       return 'Claude Code';
     case 'codex':
@@ -1121,7 +1123,7 @@ class HubSnapshot {
     this.agentFeed = const AgentFeed(),
     this.agentRuns = const [],
     this.agentWorkspaces = const [],
-    this.defaultAgentCli = 'claude_code',
+    this.defaultAgentCli = 'antigravity',
   });
 
   HubSnapshot copyWith({
@@ -1270,7 +1272,7 @@ class HubSnapshot {
           : const [],
       defaultAgentCli: (j['defaultAgentCli'] is String && (j['defaultAgentCli'] as String).isNotEmpty)
           ? j['defaultAgentCli'] as String
-          : 'claude_code',
+          : 'antigravity',
     );
   }
 }

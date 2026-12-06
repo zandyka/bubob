@@ -117,6 +117,34 @@ describe('AgentRunnerService', () => {
     expect(AgentRunnerService.resolveCwd(undefined, ['C:/a', 'C:/b'])).toBe('C:/a');
   });
 
+  it('runs Antigravity (agy) with shell:false and parses agy stream-json events', async () => {
+    const { spawnFn, calls } = fakeSpawn();
+    const runner = new AgentRunnerService(() => undefined, undefined, spawnFn);
+    runner.run('antigravity', 'summarize repo; echo hi', 'D:/coding/widget desktop');
+    await tick();
+
+    expect(calls[0].opts.shell).toBe(false);
+    expect(calls[0].opts.cwd).toBe('D:/coding/widget desktop');
+    expect(calls[0].args).toContain('-p=summarize repo; echo hi');
+
+    const child = calls[0].child;
+    child.stdout.write(`${JSON.stringify({ event: 'init', init: { cwd: 'D:/coding/widget desktop' } })}\n`);
+    child.stdout.write(
+      `${JSON.stringify({ event: 'step_update', step_update: { step_index: 1, step_type: 'agent_response', text_delta: 'Done checking.' } })}\n`,
+    );
+    child.stdout.write(
+      `${JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'All clean', duration_seconds: 6.2 } })}\n`,
+    );
+    await tick();
+    child.emit('close', 0);
+    await tick();
+
+    const [r] = runner.list();
+    expect(r.cli).toBe('antigravity');
+    expect(r.status).toBe('done');
+    expect(r.lines.some((l) => l.kind === 'result' && l.text.includes('All clean'))).toBe(true);
+  });
+
   it('marks a missing CLI clearly', async () => {
     const { spawnFn, calls } = fakeSpawn();
     const runner = new AgentRunnerService(() => undefined, undefined, spawnFn);

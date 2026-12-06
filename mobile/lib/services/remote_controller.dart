@@ -92,7 +92,21 @@ class RemoteController extends ChangeNotifier {
   WebSocketChannel? _channel;
   StreamSubscription? _wsSub;
   Timer? _reconnectTimer;
+  Timer? _wsNotifyTimer;
+  final Map<String, String> _lastWsPayloadByType = {};
   bool _disposed = false;
+
+  void _scheduleWsNotify() {
+    if (_disposed || _wsNotifyTimer != null) return;
+    _wsNotifyTimer = Timer(const Duration(milliseconds: 110), () {
+      _wsNotifyTimer = null;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
 
   PcProfile? get profile => _profile;
   HubSnapshot get snapshot => _snapshot;
@@ -269,7 +283,8 @@ class RemoteController extends ChangeNotifier {
 
   void _handleWsMessage(dynamic raw) {
     try {
-      final map = jsonDecode(raw.toString()) as Map<String, dynamic>;
+      final rawStr = raw.toString();
+      final map = jsonDecode(rawStr) as Map<String, dynamic>;
       final type = map['type'] as String?;
       final data = map['data'];
       if (type == 'screen_frame') {
@@ -277,59 +292,67 @@ class RemoteController extends ChangeNotifier {
         if (data is Map) _handleScreenFrame(data);
         return;
       }
+      // Deduplicate identical periodic WebSocket payloads so unchanged ticks cause zero rebuilds.
+      if (type != null && type != 'snapshot') {
+        if (_lastWsPayloadByType[type] == rawStr) return;
+        _lastWsPayloadByType[type] = rawStr;
+      }
       if (type == 'agent_runs' && data is List) {
         _snapshot = _snapshot.copyWith(agentRuns: parseAgentRuns(data));
-        notifyListeners();
+        _safeNotify();
         return;
       }
       if (type == 'files' && data is List) {
         _snapshot = _snapshot.copyWith(
           files: data.map((e) => TransferFileItem.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         );
-        notifyListeners();
+        _scheduleWsNotify();
         return;
       }
       if (type == 'agents' && data is List) {
         _snapshot = _snapshot.copyWith(
           agents: data.map((e) => LiveAgentSession.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         );
-        notifyListeners();
+        _scheduleWsNotify();
         return;
       }
       if (type == 'approvals' && data is List) {
         _snapshot = _snapshot.copyWith(
           pendingApprovals: data.map((e) => PendingApprovalItem.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         );
-        notifyListeners();
+        _safeNotify();
         return;
       }
       if (type == 'reminders' && data is List) {
         _snapshot = _snapshot.copyWith(
           reminders: data.map((e) => ReminderItem.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         );
-        notifyListeners();
+        _scheduleWsNotify();
         return;
       }
       if (type == 'meetings' && data is List) {
         _snapshot = _snapshot.copyWith(
           meetings: data.map((e) => MeetingNote.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         );
-        notifyListeners();
+        _scheduleWsNotify();
         return;
       }
       if (type == 'screenshots' && data is List) {
         _snapshot = _snapshot.copyWith(
           screenshots: data.map((e) => SyncedScreenshotItem.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
         );
-        notifyListeners();
+        _scheduleWsNotify();
         return;
       }
       if (data is! Map) return;
       final d = Map<String, dynamic>.from(data);
 
+      var urgent = false;
       switch (type) {
         case 'snapshot':
           _snapshot = HubSnapshot.fromJson(d);
+          _lastWsPayloadByType.clear();
+          urgent = true;
           break;
         case 'telemetry':
           _snapshot = _snapshot.copyWith(telemetry: TelemetryData.fromJson(d));
@@ -366,6 +389,7 @@ class RemoteController extends ChangeNotifier {
           break;
         case 'standby':
           _snapshot = _snapshot.copyWith(standbyActive: (d['active'] as bool?) ?? false);
+          urgent = true;
           break;
         case 'agent_feed':
           _snapshot = _snapshot.copyWith(agentFeed: AgentFeed.fromJson(d));
@@ -373,16 +397,24 @@ class RemoteController extends ChangeNotifier {
         case 'screen_state':
           _screenActive = (d['active'] as bool?) ?? false;
           _screenFps = (d['fps'] as num?)?.toInt() ?? _screenFps;
+          urgent = true;
           break;
         case 'voice':
           if (d['active'] == false && _liveTalkActive) {
             _liveTalkActive = false;
             _liveTalkLevel = 0.0;
             unawaited(_micService.stopStreaming());
+            urgent = true;
           }
           break;
       }
-      notifyListeners();
+      if (urgent) {
+        _wsNotifyTimer?.cancel();
+        _wsNotifyTimer = null;
+        _safeNotify();
+      } else {
+        _scheduleWsNotify();
+      }
     } catch (_) {
       // Ignore malformed frame
     }
@@ -400,6 +432,9 @@ class RemoteController extends ChangeNotifier {
 
   void _disconnectWs() {
     _reconnectTimer?.cancel();
+    _wsNotifyTimer?.cancel();
+    _wsNotifyTimer = null;
+    _lastWsPayloadByType.clear();
     _wsSub?.cancel();
     _wsSub = null;
     if (_liveTalkActive) {

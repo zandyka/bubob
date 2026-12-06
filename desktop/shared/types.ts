@@ -85,7 +85,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
 };
 
 /* ───── AI agent log feed + headless runs from the notch ───── */
-export type AgentCli = 'claude_code' | 'codex' | 'gemini';
+export type AgentCli = 'antigravity' | 'claude_code' | 'codex' | 'gemini';
 export type AgentLogKind = 'prompt' | 'text' | 'tool' | 'result' | 'error' | 'status';
 
 export interface AgentLogLine {

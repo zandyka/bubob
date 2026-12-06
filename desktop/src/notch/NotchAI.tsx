@@ -4,6 +4,7 @@ import type { AgentCli, AgentLogLine, AgentRun, HubSnapshot } from '../../shared
 import { VibecodeDetailPanel } from './VibecodeCard';
 
 export const CLI_OPTIONS: Array<{ id: AgentCli; label: string; short: string }> = [
+  { id: 'antigravity', label: 'Antigravity', short: 'Antigravity' },
   { id: 'claude_code', label: 'Claude Code', short: 'Claude' },
   { id: 'codex', label: 'Codex', short: 'Codex' },
   { id: 'gemini', label: 'Gemini CLI', short: 'Gemini' },
@@ -60,7 +61,7 @@ export function LogRow({ line, dense = false }: { line: AgentLogLine; dense?: bo
 
 /** Agent picker + folder picker + prompt box; shared by the notch and the Control Center. */
 export function useAgentComposer(snapshot: HubSnapshot) {
-  const [cli, setCli] = useState<AgentCli>(snapshot.defaultAgentCli ?? 'claude_code');
+  const [cli, setCli] = useState<AgentCli>(snapshot.defaultAgentCli ?? 'antigravity');
   const [cwd, setCwd] = useState<string>(snapshot.agentWorkspaces[0] ?? '');
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -202,18 +203,28 @@ export function NotchAI({ snapshot, runs }: { snapshot: HubSnapshot; runs: Agent
             ))}
           </select>
           {snapshot.agentWorkspaces.length > 0 ? (
-            <select
-              value={c.cwd}
-              onChange={(e) => c.setCwd(e.target.value)}
-              title={c.cwd}
-              className="h-7 max-w-[150px] rounded-full bg-white/[0.06] px-2.5 text-[11.5px] text-zinc-200 outline-none"
-            >
-              {snapshot.agentWorkspaces.map((w) => (
-                <option key={w} value={w} className="bg-zinc-950">
-                  {folderName(w)}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-1">
+              <select
+                value={c.cwd}
+                onChange={(e) => c.setCwd(e.target.value)}
+                title={c.cwd}
+                className="h-7 max-w-[175px] rounded-full bg-white/[0.06] px-2.5 text-[11.5px] text-zinc-200 outline-none"
+              >
+                {snapshot.agentWorkspaces.map((w) => (
+                  <option key={w} value={w} className="bg-zinc-950">
+                    {folderName(w)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                title="Add another project folder"
+                onClick={() => void window.bubob?.addAgentWorkspace()}
+                className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.11] text-zinc-300 inline-flex items-center justify-center transition-colors"
+              >
+                <FolderOpen className="w-3.5 h-3.5" strokeWidth={1.6} />
+              </button>
+            </div>
           ) : (
             <button
               type="button"
