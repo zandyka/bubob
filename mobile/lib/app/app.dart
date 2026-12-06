@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../core/services/remote_controller.dart';
+import '../features/onboarding/onboarding_flow.dart';
+import '../ui/bubob_face.dart';
+import 'home_shell.dart';
+import 'prefs.dart';
+import 'theme.dart';
+
+/// Root widget: providers, theme and the gate between onboarding and the app.
+class BubobApp extends StatelessWidget {
+  const BubobApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AppPrefs>(create: (_) => AppPrefs()..load()),
+        ChangeNotifierProvider<RemoteController>(create: (_) => RemoteController()..init()),
+      ],
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          systemNavigationBarColor: NexoColors.bg,
+          systemNavigationBarIconBrightness: Brightness.light,
+        ),
+        child: MaterialApp(
+          title: 'Bubob',
+          debugShowCheckedModeBanner: false,
+          themeMode: ThemeMode.dark,
+          theme: buildBubobTheme(),
+          darkTheme: buildBubobTheme(),
+          home: const AppGate(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Splash until the saved pairing is loaded, then onboarding (not paired) or the app.
+class AppGate extends StatefulWidget {
+  const AppGate({super.key});
+
+  @override
+  State<AppGate> createState() => _AppGateState();
+}
+
+class _AppGateState extends State<AppGate> {
+  late final AppLifecycleListener _lifecycle;
+
+  /// Stays true after pairing succeeds so the "You're all set" step can show.
+  bool _onboarding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The internet relay tells the PC when we leave, so it stops sending while the phone sleeps.
+    _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _onLifecycle(AppLifecycleState state) {
+    final ctrl = context.read<RemoteController>();
+    if (state == AppLifecycleState.resumed) {
+      ctrl.setAppForeground(true);
+    } else if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      ctrl.setAppForeground(false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Wait for both the saved pairing and the phone preferences, so nothing flashes.
+    final ctrlReady = context.select<RemoteController, bool>((c) => c.isReady);
+    final prefsReady = context.select<AppPrefs, bool>((p) => p.loaded);
+    final ready = ctrlReady && prefsReady;
+    final paired = context.select<RemoteController, bool>((c) => c.isPaired);
+    if (ready && !paired) _onboarding = true;
+
+    final Widget child;
+    if (!ready) {
+      child = const _Splash(key: ValueKey('splash'));
+    } else if (_onboarding) {
+      child = OnboardingFlow(
+        key: const ValueKey('onboarding'),
+        onFinished: () => setState(() => _onboarding = false),
+      );
+    } else {
+      child = const HomeShell(key: ValueKey('home'));
+    }
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: child,
+    );
+  }
+}
+
+class _Splash extends StatelessWidget {
+  const _Splash({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: NexoColors.bg,
+      body: Center(child: BubobNotchPill(mood: BubobMood.neutral, width: 96, height: 46)),
+    );
+  }
+}
