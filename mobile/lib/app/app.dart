@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/services/remote_controller.dart';
 import '../features/onboarding/onboarding_flow.dart';
-import '../ui/bubob_face.dart';
+import '../features/splash/bubob_intro.dart';
 import 'home_shell.dart';
 import 'prefs.dart';
 import 'theme.dart';
@@ -54,6 +54,9 @@ class _AppGateState extends State<AppGate> {
   /// Stays true after pairing succeeds so the "You're all set" step can show.
   bool _onboarding = false;
 
+  /// The animated logo formation plays once per launch, even if loading is instant.
+  bool _introDone = false;
+
   @override
   void initState() {
     super.initState();
@@ -86,8 +89,13 @@ class _AppGateState extends State<AppGate> {
     if (ready && !paired) _onboarding = true;
 
     final Widget child;
-    if (!ready) {
-      child = const _Splash(key: ValueKey('splash'));
+    if (!ready || !_introDone) {
+      child = BubobIntro(
+        key: const ValueKey('splash'),
+        onDone: () {
+          if (mounted) setState(() => _introDone = true);
+        },
+      );
     } else if (_onboarding) {
       child = OnboardingFlow(
         key: const ValueKey('onboarding'),
@@ -97,22 +105,15 @@ class _AppGateState extends State<AppGate> {
       child = const HomeShell(key: ValueKey('home'));
     }
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 420),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
+      // The app rises in gently from behind the logo.
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(scale: Tween<double>(begin: 0.98, end: 1).animate(animation), child: child),
+      ),
       child: child,
-    );
-  }
-}
-
-class _Splash extends StatelessWidget {
-  const _Splash({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: NexoColors.bg,
-      body: Center(child: BubobNotchPill(mood: BubobMood.neutral, width: 96, height: 46)),
     );
   }
 }
