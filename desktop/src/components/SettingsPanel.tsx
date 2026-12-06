@@ -130,6 +130,53 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ onSaved }) => {
         </div>
       </Group>
 
+      <Group title="WakaTime coding sync">
+        <Row
+          title="Sync coding time from WakaTime"
+          desc="Otomatis membaca ~/.wakatime.cfg tiap 5 menit dan menggabungkan durasi coding + project + editor ke Bubob (tanpa menghapus catatan lokal)."
+        >
+          <button
+            type="button"
+            className={ghostBtn}
+            onClick={() => void window.bubob?.syncWakaTime()}
+          >
+            Sync now
+          </button>
+          <Switch
+            label="WakaTime sync"
+            on={settings.enableWakaTimeSync}
+            onChange={(v) => {
+              void persist({ enableWakaTimeSync: v }).then(() => {
+                if (v) void window.bubob?.syncWakaTime();
+              });
+            }}
+          />
+        </Row>
+        <Row
+          title="WakaTime API Key / OAuth (opsional)"
+          desc="Kosongkan untuk otomatis memakai ~/.wakatime.cfg. Isi Personal OAuth Token (Bearer ...) atau URL Wakapi jika ingin sinkronisasi riwayat 7 hari penuh."
+          stack
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="password"
+              value={settings.wakatimeApiKey}
+              onChange={(e) => setSettings({ ...settings, wakatimeApiKey: e.target.value })}
+              onBlur={blurSave}
+              placeholder="Kosong = otomatis baca ~/.wakatime.cfg"
+              className={`${inputCls} font-mono-num`}
+            />
+            <input
+              value={settings.wakatimeApiUrl}
+              onChange={(e) => setSettings({ ...settings, wakatimeApiUrl: e.target.value })}
+              onBlur={blurSave}
+              placeholder="https://api.wakatime.com/api/v1"
+              className={`${inputCls} font-mono-num`}
+            />
+          </div>
+        </Row>
+      </Group>
+
       <Group title="Weather and calendar">
         <Row title="Weather city" stack>
           <input

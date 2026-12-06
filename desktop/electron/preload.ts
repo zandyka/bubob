@@ -42,6 +42,7 @@ export interface BubobDesktopApi {
     note?: string;
   }) => Promise<unknown>;
   refreshAiStats: () => Promise<unknown>;
+  syncWakaTime: () => Promise<unknown>;
   calibrateAntigravityQuota: (opts: {
     remainingPercent?: number | null;
     limitTokens?: number;
@@ -180,6 +181,7 @@ const api: BubobDesktopApi = {
   revokeDevice: (id) => ipcRenderer.invoke('bubob:devices:revoke', id),
   addManualAiLog: (entry) => ipcRenderer.invoke('bubob:ai:log', entry),
   refreshAiStats: () => ipcRenderer.invoke('bubob:ai:refresh'),
+  syncWakaTime: () => ipcRenderer.invoke('bubob:coding:sync-wakatime'),
   calibrateAntigravityQuota: (opts) => ipcRenderer.invoke('bubob:ai:calibrate-quota', opts),
   createMeetingFromTranscript: (input) => ipcRenderer.invoke('bubob:meetings:create', input),
   updateMeeting: (id, patch) => ipcRenderer.invoke('bubob:meetings:update', id, patch),

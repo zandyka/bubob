@@ -4,6 +4,7 @@ import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodingTracker, extractProjectName } from '../electron/services/codingTracker';
 import { DEFAULT_SETTINGS, LocalStorageService } from '../electron/services/storage';
+import { parseWakaTimeCfg, WakaTimeService } from '../electron/services/wakatimeService';
 
 const tmpDirs: string[] = [];
 function makeTmpDir(): string {
@@ -98,5 +99,62 @@ describe('CodingTracker', () => {
     expect(stats.streakDays).toBe(1);
     expect(stats.byAppToday['VS Code']).toBe(30);
     expect(stats.byAppToday['Antigravity']).toBe(40);
+  });
+
+  it('parses ~/.wakatime.cfg and non-destructively merges WakaTime totals into CodingTracker', async () => {
+    const dir = makeTmpDir();
+    const cfgPath = path.join(dir, '.wakatime.cfg');
+    fs.writeFileSync(cfgPath, '[settings]\napi_key = waka_test_key_123\napi_url = https://api.wakatime.com/api/v1\n');
+
+    expect(parseWakaTimeCfg(fs.readFileSync(cfgPath, 'utf8'))).toEqual({
+      apiKey: 'waka_test_key_123',
+      apiUrl: 'https://api.wakatime.com/api/v1',
+    });
+
+    const fakeFetch = (async (url: string) => {
+      if (url.includes('/status_bar/today')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              grand_total: { total_seconds: 5400 },
+              range: { date: '2026-12-06' },
+              editors: [{ name: 'Antigravity', total_seconds: 3600 }, { name: 'VS Code', total_seconds: 1800 }],
+              projects: [{ name: 'widget desktop', total_seconds: 5400 }],
+            },
+          }),
+        } as unknown as Response;
+      }
+      // Simulate WakaTime 403 on summaries for plugin API keys — must gracefully keep today's sync!
+      return { ok: false, status: 403, json: async () => ({ error: 'plugin key only' }) } as unknown as Response;
+    }) as typeof fetch;
+
+    const wt = new WakaTimeService(cfgPath, fakeFetch);
+    const now = new Date('2026-12-06T18:00:00');
+    const syncRes = await wt.sync(
+      { enableWakaTimeSync: true, wakatimeApiKey: '', wakatimeApiUrl: '' },
+      now,
+    );
+
+    expect(syncRes.status.configured).toBe(true);
+    expect(syncRes.status.source).toBe('cfg');
+    expect(syncRes.status.error).toBeNull();
+    expect(syncRes.status.todaySeconds).toBe(5400);
+
+    const storage = new LocalStorageService(dir);
+    const tracker = new CodingTracker(storage, DEFAULT_SETTINGS.trackedProcesses, 60);
+    // Record 300s locally first -> WakaTime has 5400s, so merged should jump to 5400s
+    tracker.recordSample(
+      { pid: 1, processName: 'Code', exePath: '', windowTitle: 'App.tsx - bubob - VS Code', idleMs: 100, timestamp: now.getTime() },
+      300,
+      now,
+    );
+    const merged = tracker.mergeWakaTimeSync(syncRes, now);
+    expect(merged.todaySeconds).toBe(5400);
+    expect(merged.byProjectToday['widget desktop']).toBe(5400);
+    expect(merged.byAppToday['Antigravity']).toBe(3600);
+    expect(merged.streakDays).toBe(1);
+    expect(merged.wakatime?.configured).toBe(true);
   });
 });

@@ -483,6 +483,15 @@ export interface CodingDayRecord {
   byProject: Record<string, number>;
 }
 
+export interface WakaTimeSyncStatus {
+  configured: boolean;
+  source: 'cfg' | 'settings' | 'none';
+  syncedAt: number | null;
+  todaySeconds: number;
+  weekSyncedDays: number;
+  error?: string | null;
+}
+
 export interface CodingStats {
   isCodingNow: boolean;
   isIdle: boolean;
@@ -495,6 +504,7 @@ export interface CodingStats {
   byAppToday: Record<string, number>;
   byProjectToday: Record<string, number>;
   last7Days: Array<{ date: string; label: string; seconds: number }>;
+  wakatime?: WakaTimeSyncStatus;
 }
 
 export type AiSourceType = 'antigravity' | 'gemini_cli' | 'claude_code' | 'openrouter' | 'manual';
@@ -725,6 +735,9 @@ export interface AppSettings {
   calendarIcsUrl: string;
   webDrawerBookmarks: WebDrawerBookmark[];
   trackedProcesses: string[];
+  enableWakaTimeSync: boolean;
+  wakatimeApiKey: string;
+  wakatimeApiUrl: string;
   enableAntigravityParser: boolean;
   enableGeminiCliParser: boolean;
   enableClaudeCodeParser: boolean;

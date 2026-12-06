@@ -1,5 +1,6 @@
-import { ActiveWindowInfo, CodingDayRecord, CodingStats } from '../../shared/types';
+import { ActiveWindowInfo, CodingDayRecord, CodingStats, WakaTimeSyncStatus } from '../../shared/types';
 import { LocalStorageService, PersistedCodingStore } from './storage';
+import type { WakaTimeSyncResult } from './wakatimeService';
 
 const APP_DISPLAY_NAMES: Record<string, string> = {
   code: 'VS Code',
@@ -81,6 +82,14 @@ export class CodingTracker {
   private activeWindowTitle = '';
   private dirty = false;
   private lastFlushAt = Date.now();
+  private wakatimeStatus: WakaTimeSyncStatus = {
+    configured: false,
+    source: 'none',
+    syncedAt: null,
+    todaySeconds: 0,
+    weekSyncedDays: 0,
+    error: null,
+  };
 
   constructor(
     private readonly storage: LocalStorageService,
@@ -132,6 +141,44 @@ export class CodingTracker {
     return this.getStats(now);
   }
 
+  /**
+   * Non-destructively merges WakaTime coding totals, projects, and editors into the local store
+   * using Math.max per day so coding tracked on other laptops/IDEs always syncs cleanly without
+   * ever erasing locally tracked time.
+   */
+  mergeWakaTimeSync(result: WakaTimeSyncResult, now = new Date()): CodingStats {
+    this.wakatimeStatus = { ...result.status };
+    let changed = false;
+
+    for (const remote of result.days) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(remote.date)) continue;
+      const day = this.ensureDay(remote.date);
+      if (remote.totalSeconds > day.totalSeconds) {
+        day.totalSeconds = remote.totalSeconds;
+        changed = true;
+      }
+      for (const [app, secs] of Object.entries(remote.byApp)) {
+        if (secs > (day.byApp[app] ?? 0)) {
+          day.byApp[app] = secs;
+          changed = true;
+        }
+      }
+      for (const [proj, secs] of Object.entries(remote.byProject)) {
+        if (secs > (day.byProject[proj] ?? 0)) {
+          day.byProject[proj] = secs;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      this.dirty = true;
+      this.flush();
+    }
+
+    return this.getStats(now);
+  }
+
   flush(): void {
     if (!this.dirty) return;
     this.storage.saveCodingStore(this.store);
@@ -174,6 +221,7 @@ export class CodingTracker {
       byAppToday: { ...(todayRec?.byApp ?? {}) },
       byProjectToday: { ...(todayRec?.byProject ?? {}) },
       last7Days,
+      wakatime: { ...this.wakatimeStatus },
     };
   }
 

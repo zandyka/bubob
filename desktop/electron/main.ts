@@ -63,6 +63,7 @@ import { askVisionModel } from './services/screenChatService';
 import { ScreenshotSyncService } from './services/screenshotSyncService';
 import { ShutdownTimerService } from './services/shutdownTimer';
 import { LocalStorageService } from './services/storage';
+import { WakaTimeService } from './services/wakatimeService';
 import { WidgetDataService } from './services/widgetDataService';
 import { WinHelperBridge } from './services/winHelperBridge';
 
@@ -83,6 +84,7 @@ let settings: AppSettings;
 let autoStartService: WindowsAutoStartService;
 let winHelper: WinHelperBridge;
 let codingTracker: CodingTracker;
+let wakaTime: WakaTimeService;
 let aiTracker: AiTokenTracker;
 let agentMonitor: AgentMonitorService;
 let agentApprovals: AgentApprovalService;
@@ -391,6 +393,21 @@ function mirrorPhone(mode: 'wifi' | 'usb'): Promise<{ ok: boolean; message: stri
       done({ ok: false, message: err instanceof Error ? err.message : String(err) });
     }
   });
+}
+
+async function syncWakaTimeNow() {
+  if (!wakaTime || !codingTracker) return null;
+  try {
+    const res = await wakaTime.sync(settings);
+    const merged = codingTracker.mergeWakaTimeSync(res);
+    pushSnapshotToUi();
+    if (apiServer?.getConnectedCount() > 0) {
+      apiServer.broadcast('coding', merged);
+    }
+    return merged;
+  } catch {
+    return codingTracker.getStats();
+  }
 }
 
 function pushAgentRuns(runs: ReturnType<AgentRunnerService['list']>): void {
@@ -939,6 +956,10 @@ function setupIpc(): void {
     apiServer.broadcast('ai', aiTracker.getStats());
     return saved;
   });
+  ipcMain.handle('bubob:coding:sync-wakatime', async () => {
+    return syncWakaTimeNow();
+  });
+
   ipcMain.handle('bubob:ai:refresh', async () => {
     const stats = await aiTracker.refreshAsync();
     pushSnapshotToUi();
@@ -1483,6 +1504,7 @@ async function bootstrap(): Promise<void> {
   winHelper.start();
 
   codingTracker = new CodingTracker(storage, settings.trackedProcesses, settings.idleThresholdSec);
+  wakaTime = new WakaTimeService();
   aiTracker = new AiTokenTracker(storage, settings);
   lyricsService = new LyricsService();
 
@@ -2001,11 +2023,15 @@ async function bootstrap(): Promise<void> {
       const ai = await aiTracker.refreshAsync();
       await widgetData.pingSites();
       pushSnapshotToUi();
-      apiServer.broadcast('ai', ai);
+      if (apiServer.getConnectedCount() > 0) apiServer.broadcast('ai', ai);
     } catch {
       // Ignore
     }
   }, 30_000);
+
+  // WakaTime Sync: initial sync 3s after boot, then every 5 minutes (reads ~/.wakatime.cfg automatically)
+  setTimeout(() => void syncWakaTimeNow(), 3000);
+  setInterval(() => void syncWakaTimeNow(), 5 * 60 * 1000);
 
   // Polling Loop 5: Weather, Currency, Calendar ICS & Antigravity Memory Index (every 15m)
   setInterval(() => {

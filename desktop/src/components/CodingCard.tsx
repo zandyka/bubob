@@ -1,5 +1,5 @@
-import React from 'react';
-import { Code2, Flame } from 'lucide-react';
+import React, { useState } from 'react';
+import { Code2, Flame, RefreshCw } from 'lucide-react';
 import type { CodingStats } from '../../shared/types';
 import { formatDuration, formatShortHours } from '../utils/format';
 
@@ -8,7 +8,19 @@ interface CodingCardProps {
 }
 
 export const CodingCard: React.FC<CodingCardProps> = ({ coding }) => {
+  const [syncing, setSyncing] = useState(false);
   const maxDaySec = Math.max(1800, ...coding.last7Days.map((d) => d.seconds));
+  const wt = coding.wakatime;
+
+  const handleSyncWakaTime = async () => {
+    if (syncing || !window.bubob?.syncWakaTime) return;
+    setSyncing(true);
+    try {
+      await window.bubob.syncWakaTime();
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <section className="py-2.5 border-b border-white/[0.07]">
@@ -20,6 +32,27 @@ export const CodingCard: React.FC<CodingCardProps> = ({ coding }) => {
           </span>
           {coding.isCodingNow && (
             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 bubob-led-breathe shrink-0" title="Coding active" />
+          )}
+          {wt?.configured && (
+            <button
+              type="button"
+              onClick={() => void handleSyncWakaTime()}
+              title={
+                wt.error
+                  ? `WakaTime: ${wt.error} (klik untuk coba lagi)`
+                  : wt.syncedAt
+                    ? `WakaTime synced (${wt.source === 'cfg' ? '~/.wakatime.cfg' : 'API key'}) · klik untuk sync sekarang`
+                    : 'Sync WakaTime sekarang'
+              }
+              className={`inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[9.5px] font-mono-num transition-colors ${
+                wt.error
+                  ? 'bg-red-500/15 text-red-300'
+                  : 'bg-white/[0.05] hover:bg-white/[0.1] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <RefreshCw className={`w-2.5 h-2.5 ${syncing ? 'animate-spin text-orange-400' : ''}`} strokeWidth={1.8} />
+              WakaTime
+            </button>
           )}
         </div>
 
