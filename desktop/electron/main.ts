@@ -49,9 +49,10 @@ import { cleanUrl } from '../shared/commandLogic';
 import { CommandAction, CommandService, emptyRecycleBin, toggleDarkMode } from './services/commandService';
 import { DownloadWatcher } from './services/downloadWatcher';
 import { PortService } from './services/portService';
+import { WingetService } from './services/wingetService';
 import { TimerService, formatMinutes } from './services/timerService';
 import { anonKeyProblem, normalizeRelayUrl } from './services/relay/relayCrypto';
-import { diffAudioHud, diffBatteryHud, diffBrightnessHud, isHudAllowed } from '../shared/hud';
+import { diffAudioHud, diffBatteryHud, diffBrightnessHud, diffCapsLockHud, isHudAllowed } from '../shared/hud';
 import { RemoteApiServer, RemoteSystemAdapter } from './server/apiServer';
 import { AuthService, getLanAddresses } from './server/auth';
 import { AgentApprovalService } from './services/agentApprovalService';
@@ -383,6 +384,7 @@ let privacyWindows: BrowserWindow[] = [];
 let timers: TimerService;
 let downloads: DownloadWatcher;
 let ports: PortService;
+let winget: WingetService;
 let commands: CommandService;
 let pastingPlain = false;
 
@@ -553,6 +555,7 @@ function commandActions(): CommandAction[] {
     b('control', 'Open Control Center', 'settings bubob', 'settings', () => openControlCenter()),
     b('agents', 'AI agents', 'claude codex gemini antigravity', 'bot', () => openControlCenter('agents')),
     b('ports', 'Ports and processes', 'dev server localhost kill', 'plug', () => openControlCenter('system')),
+    b('app-updates', 'Update apps', 'winget upgrade update software', 'download', () => openControlCenter('system')),
     b('phone', 'Pair a phone', 'qr android connect', 'smartphone', () => openControlCenter('phone')),
   ];
 }
@@ -1237,6 +1240,9 @@ function setupIpc(): void {
   ipcMain.handle('bubob:timers:pause', (_evt, id: string, paused: boolean) => timers.pause(id, paused));
   ipcMain.handle('bubob:timers:cancel', (_evt, id: string) => timers.cancel(id));
   ipcMain.handle('bubob:ports:list', () => ports.list());
+  ipcMain.handle('bubob:winget:state', () => winget.getState());
+  ipcMain.handle('bubob:winget:check', () => winget.check());
+  ipcMain.handle('bubob:winget:upgrade', (_evt, target: string) => winget.upgrade(String(target ?? '')));
   ipcMain.handle('bubob:ports:kill', async (_evt, pid: number) => {
     await ports.kill(Number(pid));
     return ports.list();
@@ -1971,6 +1977,9 @@ async function bootstrap(): Promise<void> {
   );
   downloads.start();
   ports = new PortService();
+  winget = new WingetService((state) => {
+    if (controlWindow && !controlWindow.isDestroyed()) controlWindow.webContents.send('bubob:winget', state);
+  });
   commands = new CommandService({
     actions: commandActions,
     clipboard: () => clipboardHistory.getState(),
@@ -2455,6 +2464,57 @@ async function bootstrap(): Promise<void> {
       audioPollInFlight = false;
     }
   }, 1200);
+
+  // Polling Loop 3c: Caps Lock pill. A realtime win-helper call (one GetKeyState), so 450 ms is cheap.
+  let lastCaps: boolean | null = null;
+  let capsInFlight = false;
+  setInterval(async () => {
+    if (!settings.notchModules.hudCapsLock) {
+      lastCaps = null;
+      return;
+    }
+    if (capsInFlight) return;
+    capsInFlight = true;
+    try {
+      const keys = await winHelper.getLockKeys();
+      sendHud(diffCapsLockHud(lastCaps, Boolean(keys.capsLock)));
+      lastCaps = Boolean(keys.capsLock);
+    } catch {
+      // helper not running yet
+    } finally {
+      capsInFlight = false;
+    }
+  }, 450);
+
+  // Polling Loop 3d: live equalizer. Runs ONLY while music is playing and the notch is on screen,
+  // ~10 Hz, and the level goes straight to the notch window (never into the snapshot).
+  let peakInFlight = false;
+  let peakWasActive = false;
+  setInterval(async () => {
+    const active =
+      settings.notchModules.liveEqualizer !== false &&
+      latestMedia.active &&
+      latestMedia.status === 'playing' &&
+      Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible());
+    if (!active) {
+      if (peakWasActive && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bubob:audio-level', null);
+      peakWasActive = false;
+      return;
+    }
+    if (peakInFlight) return;
+    peakInFlight = true;
+    try {
+      const p = await winHelper.getAudioPeak();
+      if (p.ok && mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('bubob:audio-level', { left: p.left, right: p.right });
+        peakWasActive = true;
+      }
+    } catch {
+      // ignore
+    } finally {
+      peakInFlight = false;
+    }
+  }, 100);
 
   // Polling Loop 4: AI logs & Site Monitors (every 30s)
   setInterval(async () => {

@@ -5,6 +5,7 @@ import type {
   EyeColor,
   EyeStyle,
   GlassPreset,
+  GlassStrength,
   NotchScale,
   StandbyClockStyle,
   IslandShape,
@@ -15,6 +16,7 @@ import type {
 import type { FaceMood } from '../notch/activity';
 import { NotchFace } from '../notch/NotchFace';
 import { PALETTES } from '../shared/appearance';
+import { THEMES, withAlpha } from '../../shared/themes';
 import { Group, Row, Segmented, Switch, ghostBtn } from './ui';
 
 const MOODS: Array<{ mood: FaceMood; label: string }> = [
@@ -36,6 +38,7 @@ const MODULE_ROWS: Array<{ key: keyof NotchModules; title: string; desc: string 
   { key: 'clipboard', title: 'Clipboard strip', desc: 'Last few copies, one click to paste again.' },
   { key: 'aiConsole', title: 'AI console', desc: 'Watch agents work and send them prompts from the notch.' },
   { key: 'monev', title: 'Monev', desc: 'Report status, one-tap AI fill and an evening nudge.' },
+  { key: 'liveEqualizer', title: 'Live music bars', desc: 'The little equalizer dances to the real sound (only while music plays).' },
   { key: 'glances', title: 'Glances', desc: 'Coding time, Antigravity quota and focus timer on the card.' },
 ];
 
@@ -44,6 +47,7 @@ const HUD_ROWS: Array<{ key: keyof NotchModules; title: string }> = [
   { key: 'hudBrightness', title: 'Brightness' },
   { key: 'hudBattery', title: 'Battery & charging' },
   { key: 'hudMic', title: 'Microphone mute' },
+  { key: 'hudCapsLock', title: 'Caps Lock' },
 ];
 
 export function NotchSection() {
@@ -93,11 +97,7 @@ export function NotchSection() {
           });
         }}
         onMouseLeave={() => setLook({ x: 0, y: 0 })}
-        className="relative h-[188px] rounded-3xl overflow-hidden ring-1 ring-inset ring-white/[0.06]"
-        style={{
-          background:
-            'radial-gradient(120% 90% at 50% 120%, rgba(249,115,22,0.10), transparent 55%), linear-gradient(180deg, #1a1a1e 0%, #111113 100%)',
-        }}
+        className="theme-backdrop relative h-[188px] rounded-3xl overflow-hidden ring-1 ring-inset ring-white/[0.08]"
       >
         <div className={`absolute left-1/2 -translate-x-1/2 flex items-start ${isNotch ? 'top-0' : 'top-3'}`}>
           {isNotch && (
@@ -147,10 +147,57 @@ export function NotchSection() {
         </div>
       </div>
 
+      <Group title="Theme" aside={<span className="text-[12px] text-zinc-600">Your phone can match it too.</span>}>
+        <div className="px-4 py-4">
+          <div className="grid grid-cols-4 gap-2.5">
+            {THEMES.map((t) => {
+              const active = (settings.appearance.theme ?? 'obsidian') === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setAppearance({ theme: t.id, accent: t.accent })}
+                  className={`group relative h-[86px] rounded-2xl overflow-hidden text-left transition-transform duration-200 active:scale-[0.97] ${
+                    active ? 'ring-2 ring-orange-400' : 'ring-1 ring-inset ring-white/[0.08] hover:ring-white/20'
+                  }`}
+                  style={{
+                    background: `radial-gradient(70% 80% at 10% 0%, ${withAlpha(t.blobs[0], 0.55)}, transparent 70%), radial-gradient(60% 70% at 100% 40%, ${withAlpha(t.blobs[1], 0.45)}, transparent 70%), radial-gradient(70% 60% at 40% 120%, ${withAlpha(t.blobs[2], 0.4)}, transparent 72%), ${t.bg}`,
+                  }}
+                >
+                  <span
+                    className="absolute left-2 right-2 bottom-2 h-[30px] rounded-xl flex items-center gap-1.5 px-2"
+                    style={{
+                      background: 'rgba(255,255,255,0.08)',
+                      border: '1px solid rgba(255,255,255,0.14)',
+                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)',
+                      backdropFilter: 'blur(10px)',
+                    }}
+                  >
+                    <span className="w-3 h-3 rounded-full" style={{ background: t.swatch[0] }} />
+                    <span className="text-[11.5px] font-medium text-zinc-100">{t.name}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <Row title="Glass" desc="How strongly the theme glows through the frosted panels.">
+          <Segmented<GlassStrength>
+            value={settings.appearance.glassStrength ?? 'medium'}
+            onChange={(v) => setAppearance({ glassStrength: v })}
+            options={[
+              { value: 'subtle', label: 'Subtle' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'vivid', label: 'Vivid' },
+            ]}
+          />
+        </Row>
+      </Group>
+
       <Group title="Make it yours">
         <div className="px-4 py-4">
-          <div className="text-[13px] text-zinc-100">Color</div>
-          <div className="mt-0.5 text-[12px] text-zinc-500">Recolors the notch, Control Center and standby at once.</div>
+          <div className="text-[13px] text-zinc-100">Accent color</div>
+          <div className="mt-0.5 text-[12px] text-zinc-500">Picking a theme sets this for you; mix and match if you like.</div>
           <div className="mt-3 flex flex-wrap gap-2.5">
             {PALETTES.map((p) => {
               const active = settings.appearance.accent === p.id;

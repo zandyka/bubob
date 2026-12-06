@@ -29,6 +29,7 @@ import {
   Timer,
   Trash2,
   type LucideIcon,
+  Download,
 } from 'lucide-react';
 import type { Appearance, CommandResult } from '../../shared/types';
 import { NotchFace } from '../notch/NotchFace';
@@ -45,6 +46,7 @@ const ICONS: Record<string, LucideIcon> = {
   'clipboard-check': ClipboardCheck,
   clock: Clock,
   coffee: Coffee,
+  download: Download,
   'eye-off': EyeOff,
   folder: Folder,
   globe: Globe,
@@ -160,7 +162,7 @@ export function CommandBarApp() {
 
   return (
     <div className="w-full h-full p-3 select-none" onKeyDown={onKey}>
-      <div className="h-full flex flex-col rounded-[26px] bg-[#0c0c0e] ring-1 ring-inset ring-white/[0.09] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] overflow-hidden">
+      <div className="h-full flex flex-col rounded-[26px] theme-backdrop ring-1 ring-inset ring-white/[0.12] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] overflow-hidden">
         <div className="flex items-center gap-3 px-5 h-[68px] border-b border-white/[0.06]">
           <div className="w-[44px] h-[24px] rounded-full bg-black ring-1 ring-inset ring-white/[0.07] flex items-center justify-center shrink-0">
             <NotchFace mood={busy ? 'focused' : message?.error ? 'dizzy' : text ? 'curious' : 'happy'} width={28} eyeStyle={appearance?.eyeStyle} />

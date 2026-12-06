@@ -600,6 +600,10 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
             transitionTimingFunction: SPRING,
           }}
         >
+          {/* Theme glow inside the opened card: plain gradients, no GPU blur on the layered window */}
+          {mode === 'expanded' && !(snapshot.albumTint && isPlaying) && (
+            <div aria-hidden="true" className="notch-theme-glow pointer-events-none absolute inset-0" />
+          )}
           {/* Lightweight ambient tint (no blur-3xl GPU filter on transparent Windows layered window) */}
           {snapshot.albumTint && isPlaying && mode === 'expanded' && (
             <div

@@ -161,7 +161,7 @@ export function ControlCenterApp() {
   return (
     <div className="cc-root w-full h-full flex text-zinc-100 overflow-hidden">
       {/* Sidebar */}
-      <aside className="app-drag w-[232px] shrink-0 h-full flex flex-col border-r border-white/[0.055] px-3">
+      <aside className="app-drag glass-soft !border-y-0 !border-l-0 w-[232px] shrink-0 h-full flex flex-col px-3">
         <div className="pt-12 pb-6 px-1 flex items-center gap-3">
           <div
             ref={faceRef}

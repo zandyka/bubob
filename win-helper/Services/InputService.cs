@@ -112,6 +112,19 @@ public sealed class InputService
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetCursorPos(int x, int y);
 
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int nVirtKey);
+
+    /// <summary>Toggle-key state for the notch HUD (low bit = toggled on).</summary>
+    public object GetLockKeys()
+    {
+        return new
+        {
+            capsLock = (GetKeyState(0x14) & 1) != 0,
+            numLock = (GetKeyState(0x90) & 1) != 0,
+        };
+    }
+
     /// <summary>Absolute cursor placement in physical pixels (process is per-monitor DPI aware).</summary>
     public object SetCursorPosition(int x, int y)
     {

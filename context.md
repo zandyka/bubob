@@ -134,6 +134,9 @@
   - Control Center → **PC tools**; phone contract: WS `timer_start|timer_pause|timer_cancel|privacy_blur|keep_awake`, REST `GET /api/ports`, `POST /api/ports/kill`, `GET /api/command/actions`, `POST /api/command/run`; snapshot `timers`, `downloads`, `privacyBlur`.
 - **Prayer times (Zenith idea):** computed offline (`shared/prayerTimes.ts`, PrayTimes astronomy, Kemenag 20°/18° + 2 min ihtiyat — within 1 min of Kemenag's published Jakarta schedule), following the weather city; notch live activity 10 min before, notifications at lead time and on time.
 - **Keep Awake (Zenith idea):** Electron `powerSaveBlocker` with optional end time; notch Coffee button, tray checkbox, phone WS `keep_awake {minutes|null}`.
+- **Glass themes:** `appearance.theme` (`obsidian|aurora|sunset|ocean|forest|sakura|lavender|graphite`) + `appearance.glassStrength` (`subtle|medium|vivid`). One table in `desktop/shared/themes.ts` (dark base, 3 light blobs, matching accent); the phone mirrors it, so keep both in sync. Renderer sets CSS vars `--theme-bg`, `--blob-a/b/c`, `--glass-*`; use classes `.theme-backdrop`, `.glass-panel`, `.glass-soft`. Blur only happens over our own blobs inside a window; the notch stays bezel-black (`.notch-theme-glow` tints the opened card with gradients, no GPU blur).
+- **App updates (winget):** Control Center → PC tools → App updates; `WingetService` parses `winget upgrade`, upgrades by exact safe id (`isSafeWingetId`) or `--all`. On demand only.
+- **Caps Lock HUD + live music bars:** win-helper `input.locks` (GetKeyState) polled every 450 ms → HUD kind `capslock`; `audio.peak` (NAudio peak meter, cached device) polled at 10 Hz **only while music plays and the notch is visible**, sent on `bubob:audio-level` straight to the notch window (never the snapshot). `EqBars` writes transforms to the DOM directly, so no React re-render.
 - **Phone → PC:** launches scrcpy (`--tcpip=<phone IP>` or USB) from Control Center → Phone; path configurable (`scrcpyPath`).
 
 ---
@@ -150,6 +153,7 @@
 8. **Windows Lock Screen Security Boundary:** Never attempt to bypass `Winlogon` authentication or store plaintext Windows passwords. Use Bubob Standby Display (`#standby`) for custom ambient UI and sanctioned remote services (Chrome Remote Desktop / Moonlight+Sunshine) for OS unlock.
 9. **`ELECTRON_RUN_AS_NODE`:** VS Code / Claude Code terminals set it, which makes `electron .` run as plain Node (`app` is undefined). Clear it first: `Remove-Item Env:ELECTRON_RUN_AS_NODE; .\node_modules\electron\dist\electron.exe .`
 10. **Design review without win-helper:** `electron . --gallery=C:\path\gallery.png` renders every notch state offscreen with mock data (no API server, no firewall prompt) into `gallery-1.png`, `gallery-2.png`, … `electron . --control=notch` opens the Control Center on a section.
+12. **Flutter splash / any Text outside a Scaffold** must sit under `Material` (or a `DefaultTextStyle`), otherwise Flutter draws a yellow double underline. Animations that must show every phase on low-end phones use a frame clock (`advanceIntroClock`) instead of wall-clock time.
 11. **Screen recording** runs in the notch renderer (MediaRecorder). Other windows toggle it via `bubob:recording:toggle`; state comes back in `snapshot.recording`.
 
 ---

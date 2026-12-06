@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowBigUp,
   ArrowDownToLine,
   BatteryCharging,
   BatteryLow,
@@ -41,6 +42,7 @@ import {
 } from 'lucide-react';
 import type { ControlSection, HubSnapshot, HudEvent, TransferFileItem } from '../../shared/types';
 import { formatBytes, formatClock } from '../utils/format';
+import { levelBars } from '../../shared/hud';
 import { PRAYER_LABEL } from '../../shared/prayerTimes';
 import { formatUntil, isMonevDue, type LiveActivity } from './activity';
 import { useMonev } from './MonevCard';
@@ -54,14 +56,65 @@ function openCC(section?: ControlSection) {
 
 /* ───────────────────────── Live activity ears ───────────────────────── */
 
+/* Live output level, shared by every EqBars on screen (one IPC listener). */
+type LevelListener = (bars: number[] | null) => void;
+const levelListeners = new Set<LevelListener>();
+let levelUnsub: (() => void) | null = null;
+let levelBarsNow: number[] | null = null;
+
+function subscribeLevel(fn: LevelListener): () => void {
+  levelListeners.add(fn);
+  if (!levelUnsub && window.bubob?.onAudioLevel) {
+    levelUnsub = window.bubob.onAudioLevel((level) => {
+      levelBarsNow = level ? levelBars(level, levelBarsNow ?? undefined) : null;
+      for (const l of levelListeners) l(levelBarsNow);
+    });
+  }
+  return () => {
+    levelListeners.delete(fn);
+    if (levelListeners.size === 0 && levelUnsub) {
+      levelUnsub();
+      levelUnsub = null;
+      levelBarsNow = null;
+    }
+  };
+}
+
+/**
+ * Music bars. With the live meter on they follow the real sound (styles are written
+ * straight to the DOM, so 10 updates/s never re-render React); otherwise, or when the
+ * level stops arriving, they fall back to the CSS bounce.
+ */
 export function EqBars({ tone = 'accent', size = 12 }: { tone?: 'accent' | 'white'; size?: number }) {
   const color = tone === 'accent' ? 'bg-orange-400' : 'bg-zinc-200';
+  const refs = useRef<Array<HTMLSpanElement | null>>([]);
+  useEffect(
+    () =>
+      subscribeLevel((bars) => {
+        refs.current.forEach((el, i) => {
+          if (!el) return;
+          if (bars) {
+            el.style.animation = 'none';
+            el.style.transform = `scaleY(${bars[i] ?? 0.2})`;
+          } else {
+            el.style.animation = '';
+            el.style.transform = '';
+          }
+        });
+      }),
+    [],
+  );
   return (
     <span className="inline-flex items-end gap-[2px]" style={{ height: size }} aria-hidden="true">
-      <span className={`w-[2.5px] h-full rounded-full ${color} eq-bar-1`} />
-      <span className={`w-[2.5px] h-full rounded-full ${color} eq-bar-2`} />
-      <span className={`w-[2.5px] h-full rounded-full ${color} eq-bar-3`} />
-      <span className={`w-[2.5px] h-full rounded-full ${color} eq-bar-4`} />
+      {[1, 2, 3, 4].map((n, i) => (
+        <span
+          key={n}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          className={`w-[2.5px] h-full rounded-full ${color} eq-bar-${n} eq-live`}
+        />
+      ))}
     </span>
   );
 }
@@ -246,6 +299,17 @@ export function HudView({ event }: { event: HudEvent }) {
         ? <BatteryLow className="w-4 h-4 text-red-400" {...ICON} />
         : <BatteryMedium className="w-4 h-4 text-zinc-100" {...ICON} />;
     fill = event.charging ? 'bg-emerald-400' : event.value <= 20 ? 'bg-red-400' : 'bg-zinc-100';
+  } else if (event.kind === 'capslock') {
+    const on = event.value > 0;
+    return (
+      <div className="h-full w-full px-4 flex items-center gap-3 notch-content-in">
+        <span className={`shrink-0 w-6 h-6 rounded-lg grid place-items-center ${on ? 'bg-orange-400 text-zinc-950' : 'bg-white/10 text-zinc-300'}`}>
+          <ArrowBigUp className="w-4 h-4" {...ICON} />
+        </span>
+        <span className="flex-1 text-[12px] text-zinc-200">Caps Lock</span>
+        <span className={`text-[11px] font-semibold ${on ? 'text-orange-300' : 'text-zinc-500'}`}>{on ? 'ON' : 'off'}</span>
+      </div>
+    );
   } else {
     icon = event.muted
       ? <MicOff className="w-4 h-4 text-red-400" {...ICON} />

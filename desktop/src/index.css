@@ -77,7 +77,60 @@
   --color-orange-200: #fafafa; --color-orange-300: #f4f4f5; --color-orange-400: #e4e4e7;
   --color-orange-500: #d4d4d8; --color-orange-600: #a1a1aa;
 }
+[data-accent='ocean'] {
+  --color-orange-200: #bfdbfe; --color-orange-300: #93c5fd; --color-orange-400: #60a5fa;
+  --color-orange-500: #3b82f6; --color-orange-600: #2563eb;
+}
 [data-eye='cream'] { --eye: #fde7c8; }
+
+/* ════════════════════════ GLASS THEMES ════════════════════════
+ * A dark base + three soft light blobs (set per theme from shared/themes.ts)
+ * sit behind frosted panels. Blur happens INSIDE the window over our own blobs,
+ * so it is real glassmorphism without trying to blur the desktop.
+ */
+:root {
+  --theme-bg: #09090b;
+  --blob-a: rgba(249, 115, 22, 0.3);
+  --blob-b: rgba(251, 146, 60, 0.25);
+  --blob-c: rgba(63, 63, 70, 0.2);
+  --glass-fill: rgba(255, 255, 255, 0.053);
+  --glass-fill-strong: rgba(255, 255, 255, 0.084);
+  --glass-border: rgba(255, 255, 255, 0.094);
+  --glass-highlight: rgba(255, 255, 255, 0.145);
+}
+
+.theme-backdrop {
+  background:
+    radial-gradient(42% 52% at 8% 0%, var(--blob-a), transparent 70%),
+    radial-gradient(38% 48% at 100% 28%, var(--blob-b), transparent 70%),
+    radial-gradient(48% 52% at 42% 108%, var(--blob-c), transparent 72%),
+    var(--theme-bg);
+}
+
+.glass-panel {
+  background: linear-gradient(180deg, var(--glass-fill-strong), var(--glass-fill));
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 18px 40px -24px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+
+.glass-soft {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+/* Theme tint inside the opened notch card: the notch itself stays bezel-black. */
+.notch-theme-glow {
+  background:
+    radial-gradient(60% 80% at 0% 0%, var(--blob-a), transparent 70%),
+    radial-gradient(50% 70% at 100% 100%, var(--blob-b), transparent 70%);
+  opacity: 0.55;
+}
 [data-eye='accent'] { --eye: var(--color-orange-300); }
 
 /* ════════════════════════ NOTCH — Bubob's home ════════════════════════
@@ -243,8 +296,10 @@
 
 .cc-root {
   background:
-    radial-gradient(1200px 600px at 0% -10%, rgba(255, 255, 255, 0.035), transparent 60%),
-    #0b0b0d;
+    radial-gradient(42% 55% at 0% -5%, var(--blob-a), transparent 70%),
+    radial-gradient(36% 50% at 100% 30%, var(--blob-b), transparent 70%),
+    radial-gradient(50% 50% at 45% 110%, var(--blob-c), transparent 72%),
+    var(--theme-bg);
 }
 
 .cc-nav-item {
@@ -463,6 +518,8 @@
 .eq-bar-2 { transform-origin: bottom; animation: eq-bar 0.54s ease-in-out 0.14s infinite; }
 .eq-bar-3 { transform-origin: bottom; animation: eq-bar 0.66s ease-in-out 0.28s infinite; }
 .eq-bar-4 { transform-origin: bottom; animation: eq-bar 0.58s ease-in-out 0.1s infinite; }
+/* live meter: short glide between 100 ms samples */
+.eq-live { transition: transform 110ms linear; }
 
 @keyframes bubob-panel-in {
   from {

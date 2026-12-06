@@ -168,6 +168,16 @@ export class WinHelperBridge {
     return this.call<AudioState>('audio.get', { includeApps });
   }
 
+  /** Output peak meter (0..1) for the live notch equalizer. */
+  getAudioPeak(): Promise<{ ok: boolean; peak: number; left: number; right: number }> {
+    return this.call('audio.peak', {}, 800);
+  }
+
+  /** Caps Lock / Num Lock toggle state. */
+  getLockKeys(): Promise<{ capsLock: boolean; numLock: boolean }> {
+    return this.call('input.locks', {}, 800);
+  }
+
   getAudioDevices(): Promise<AudioDevicesState> {
     return this.call<AudioDevicesState>('audio.devices');
   }

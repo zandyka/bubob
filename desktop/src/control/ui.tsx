@@ -41,7 +41,7 @@ export function Group({
           {aside}
         </div>
       )}
-      <div className="rounded-2xl bg-white/[0.028] ring-1 ring-inset ring-white/[0.06] divide-y divide-white/[0.055]">
+      <div className="glass-panel rounded-2xl divide-y divide-white/[0.055]">
         {children}
       </div>
     </section>

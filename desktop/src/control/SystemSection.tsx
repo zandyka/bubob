@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Coffee, EyeOff, Moon, Pause, Play, Plug, RefreshCw, Timer, X } from 'lucide-react';
-import type { AppSettings, HubSnapshot, PortItem } from '../../shared/types';
+import { Coffee, Download, EyeOff, Moon, Pause, Play, Plug, RefreshCw, Timer, X } from 'lucide-react';
+import type { AppSettings, HubSnapshot, PortItem, WingetState } from '../../shared/types';
 import { Group, Row, Switch, ghostBtn, inputCls, primaryBtn } from './ui';
 
 function fmt(secs: number): string {
@@ -243,6 +243,8 @@ export function SystemSection({ snapshot }: { snapshot: HubSnapshot }) {
         </div>
       </Group>
 
+      <AppUpdates />
+
       {settings && (
         <Group title="Keyboard and clipboard">
           <Row title="Command bar" desc="Apps, actions, maths, timers, ports, translate and AI in one box.">
@@ -261,5 +263,77 @@ export function SystemSection({ snapshot }: { snapshot: HubSnapshot }) {
         </Group>
       )}
     </div>
+  );
+}
+
+/** winget: see which installed apps have updates and install them, one by one or all at once. */
+function AppUpdates() {
+  const [state, setState] = useState<WingetState | null>(null);
+  useEffect(() => {
+    void window.bubob?.wingetState().then(setState);
+    return window.bubob?.onWinget(setState);
+  }, []);
+  if (!state) return null;
+  const busy = state.status === 'checking' || state.status === 'upgrading';
+  const checked = state.checkedAt
+    ? new Date(state.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+
+  return (
+    <Group
+      title="App updates"
+      aside={
+        <div className="flex items-center gap-2">
+          {state.items.length > 1 && (
+            <button type="button" disabled={busy} className={`${primaryBtn} !h-8 disabled:opacity-40`} onClick={() => void window.bubob?.wingetUpgrade('all')}>
+              Update all
+            </button>
+          )}
+          <button type="button" disabled={busy} className={`${ghostBtn} !h-8 disabled:opacity-40`} onClick={() => void window.bubob?.wingetCheck()}>
+            <RefreshCw className={`w-3.5 h-3.5 inline mr-1.5 -mt-0.5 ${state.status === 'checking' ? 'animate-spin' : ''}`} strokeWidth={1.7} />
+            {state.status === 'checking' ? 'Checking…' : 'Check'}
+          </button>
+        </div>
+      }
+    >
+      {state.items.length === 0 ? (
+        <div className="px-4 py-4 text-[12.5px] text-zinc-500">
+          {state.message ||
+            (checked ? `Checked at ${checked}.` : 'Uses winget, the Windows package manager. Nothing runs until you press Check.')}
+        </div>
+      ) : (
+        <>
+          {state.items.map((item) => {
+            const running = state.running === item.id || state.running === 'all';
+            return (
+              <Row
+                key={item.id}
+                title={item.name}
+                desc={
+                  <span className="font-mono-num">
+                    {item.version} <span className="text-zinc-600">→</span> <span className="text-orange-300">{item.available}</span>
+                  </span>
+                }
+              >
+                {item.truncated ? (
+                  <span className="text-[11.5px] text-zinc-600">use Update all</span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={`${ghostBtn} !h-8 disabled:opacity-40`}
+                    onClick={() => void window.bubob?.wingetUpgrade(item.id)}
+                  >
+                    <Download className="w-3.5 h-3.5 inline mr-1.5 -mt-0.5" strokeWidth={1.7} />
+                    {running ? 'Updating…' : 'Update'}
+                  </button>
+                )}
+              </Row>
+            );
+          })}
+          {state.message && <div className="px-4 py-3 text-[12px] text-zinc-400">{state.message}</div>}
+        </>
+      )}
+    </Group>
   );
 }

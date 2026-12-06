@@ -5,6 +5,8 @@ import {
   AppSettings,
   CommandResult,
   PortItem,
+  AudioLevel,
+  WingetState,
   TimerItem,
   MonevBridgeState,
   CalendarEventItem,
@@ -181,6 +183,12 @@ export interface BubobDesktopApi {
   onRecordingCommand: (callback: (command: 'start' | 'stop') => void) => () => void;
   // Notch HUD (volume / brightness / battery / mic)
   onHud: (callback: (event: HudEvent) => void) => () => void;
+  /** Live output level while music plays; null when it stops. */
+  onAudioLevel: (callback: (level: AudioLevel | null) => void) => () => void;
+  wingetState: () => Promise<WingetState>;
+  wingetCheck: () => Promise<WingetState>;
+  wingetUpgrade: (target: string) => Promise<WingetState>;
+  onWinget: (callback: (state: WingetState) => void) => () => void;
   onSnapshot: (callback: (snapshot: HubSnapshot) => void) => () => void;
   onIncomingFile: (callback: (file: TransferFileItem) => void) => () => void;
   onAgentCompleted: (callback: (session: LiveAgentSession) => void) => () => void;
@@ -321,6 +329,19 @@ const api: BubobDesktopApi = {
     const listener = (_evt: Electron.IpcRendererEvent, command: 'start' | 'stop') => callback(command);
     ipcRenderer.on('bubob:recording:command', listener);
     return () => ipcRenderer.removeListener('bubob:recording:command', listener);
+  },
+  onAudioLevel: (callback) => {
+    const listener = (_: unknown, level: AudioLevel | null) => callback(level);
+    ipcRenderer.on('bubob:audio-level', listener);
+    return () => ipcRenderer.removeListener('bubob:audio-level', listener);
+  },
+  wingetState: () => ipcRenderer.invoke('bubob:winget:state'),
+  wingetCheck: () => ipcRenderer.invoke('bubob:winget:check'),
+  wingetUpgrade: (target) => ipcRenderer.invoke('bubob:winget:upgrade', target),
+  onWinget: (callback) => {
+    const listener = (_: unknown, state: WingetState) => callback(state);
+    ipcRenderer.on('bubob:winget', listener);
+    return () => ipcRenderer.removeListener('bubob:winget', listener);
   },
   onHud: (callback) => {
     const listener = (_evt: Electron.IpcRendererEvent, event: HudEvent) => callback(event);

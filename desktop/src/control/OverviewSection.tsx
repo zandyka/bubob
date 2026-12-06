@@ -75,7 +75,7 @@ export function OverviewSection({ snapshot }: { snapshot: HubSnapshot }) {
           {snapshot.topProcesses.length > 0 && (
             <div className="my-3">
               <div className="mb-2 px-1 text-[13px] font-medium text-zinc-400">Heaviest apps</div>
-              <div className="rounded-2xl bg-white/[0.028] ring-1 ring-inset ring-white/[0.06] divide-y divide-white/[0.055]">
+              <div className="glass-panel rounded-2xl divide-y divide-white/[0.055]">
                 {snapshot.topProcesses.slice(0, 5).map((p) => (
                   <div key={p.pid} className="px-4 py-2 flex items-center justify-between text-[13px]">
                     <span className="text-zinc-200 truncate">{p.name}</span>

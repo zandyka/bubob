@@ -64,6 +64,7 @@ public static class Program
                     "telemetry.get" => telemetry.GetTelemetry(),
                     "telemetry.processes" => telemetry.GetTopProcesses(GetInt(p, hasParams, "limit", 8)),
                     "audio.get" => audio.GetAudioState(GetBool(p, hasParams, "includeApps", true)),
+                    "audio.peak" => audio.GetPeak(),
                     "audio.devices" => audio.GetDevices(),
                     "audio.device.set" => audio.SetDefaultDevice(GetString(p, hasParams, "deviceId", string.Empty)),
                     "audio.mic.get" => audio.GetMicState(),
@@ -144,6 +145,7 @@ public static class Program
                     "input.mouse.move" => input.MoveMouse(
                         GetInt(p, hasParams, "dx", 0),
                         GetInt(p, hasParams, "dy", 0)),
+                    "input.locks" => input.GetLockKeys(),
                     "input.mouse.setpos" => input.SetCursorPosition(
                         GetInt(p, hasParams, "x", 0),
                         GetInt(p, hasParams, "y", 0)),

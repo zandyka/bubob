@@ -33,6 +33,10 @@ export interface NotchModules {
   hudBrightness: boolean;
   hudBattery: boolean;
   hudMic: boolean;
+  /** Caps Lock on/off pill */
+  hudCapsLock: boolean;
+  /** Music bars follow the real output level (win-helper peak meter) */
+  liveEqualizer: boolean;
   upcomingEvents: boolean; // calendar/reminder heads-up a few minutes before
 }
 
@@ -49,17 +53,24 @@ export const DEFAULT_NOTCH_MODULES: NotchModules = {
   hudBrightness: true,
   hudBattery: true,
   hudMic: true,
+  hudCapsLock: true,
+  liveEqualizer: true,
   upcomingEvents: true,
 };
 
 /* ───── Personalization ───── */
-export type AccentPalette = 'tungsten' | 'coral' | 'sakura' | 'honey' | 'matcha' | 'lagoon' | 'lilac' | 'mono';
+export type AccentPalette = 'tungsten' | 'coral' | 'sakura' | 'honey' | 'matcha' | 'lagoon' | 'lilac' | 'ocean' | 'mono';
+/** Glassmorphic colour themes — same ids/colours on the phone (`appearance.theme`). */
+export type ThemeId = 'obsidian' | 'aurora' | 'sunset' | 'ocean' | 'forest' | 'sakura' | 'lavender' | 'graphite';
+export type GlassStrength = 'subtle' | 'medium' | 'vivid';
 export type EyeStyle = 'pill' | 'round' | 'pixel';
 export type EyeColor = 'snow' | 'cream' | 'accent';
 export type NotchScale = 'compact' | 'regular' | 'roomy';
 export type StandbyClockStyle = 'serif' | 'stack' | 'analog';
 
 export interface Appearance {
+  theme: ThemeId;
+  glassStrength: GlassStrength;
   accent: AccentPalette;
   eyeStyle: EyeStyle;
   eyeColor: EyeColor;
@@ -74,6 +85,8 @@ export interface Appearance {
 }
 
 export const DEFAULT_APPEARANCE: Appearance = {
+  theme: 'obsidian',
+  glassStrength: 'medium',
   accent: 'tungsten',
   eyeStyle: 'pill',
   eyeColor: 'snow',
@@ -157,7 +170,7 @@ export interface AgentRun {
   lines: AgentLogLine[];
 }
 
-export type HudKind = 'volume' | 'brightness' | 'battery' | 'mic';
+export type HudKind = 'volume' | 'brightness' | 'battery' | 'mic' | 'capslock';
 
 export interface HudEvent {
   kind: HudKind;
@@ -869,6 +882,31 @@ export interface PortItem {
   process: string;
   address: string;
   protocol: 'TCP';
+}
+
+export interface WingetUpdate {
+  name: string;
+  id: string;
+  version: string;
+  available: string;
+  source: string;
+  /** winget shortened the id with "…": we can't target it safely */
+  truncated: boolean;
+}
+
+export interface WingetState {
+  status: 'idle' | 'checking' | 'upgrading' | 'missing';
+  items: WingetUpdate[];
+  checkedAt: number | null;
+  /** package id being upgraded, or 'all' */
+  running: string | null;
+  message: string;
+}
+
+/** Live output level for the notch equalizer, 0..1 */
+export interface AudioLevel {
+  left: number;
+  right: number;
 }
 
 export interface CommandResult {

@@ -29,6 +29,49 @@ internal interface IPolicyConfig
 
 public sealed class AudioService
 {
+    // Peak meter for the notch equalizer: polled ~10x/s while music plays, so the
+    // device is cached and refreshed every few seconds (or when it fails) instead of
+    // creating a COM enumerator on every call.
+    private readonly object _peakLock = new();
+    private MMDeviceEnumerator? _peakEnumerator;
+    private MMDevice? _peakDevice;
+    private long _peakDeviceAt;
+
+    public object GetPeak()
+    {
+        lock (_peakLock)
+        {
+            try
+            {
+                var now = Environment.TickCount64;
+                if (_peakDevice == null || now - _peakDeviceAt > 5000)
+                {
+                    _peakDevice?.Dispose();
+                    _peakEnumerator ??= new MMDeviceEnumerator();
+                    _peakDevice = _peakEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                    _peakDeviceAt = now;
+                }
+                var meter = _peakDevice.AudioMeterInformation;
+                var master = meter.MasterPeakValue;
+                var left = master;
+                var right = master;
+                var channels = meter.PeakValues.Count;
+                if (channels >= 2)
+                {
+                    left = meter.PeakValues[0];
+                    right = meter.PeakValues[1];
+                }
+                return new { ok = true, peak = master, left, right };
+            }
+            catch
+            {
+                _peakDevice?.Dispose();
+                _peakDevice = null;
+                return new { ok = false, peak = 0f, left = 0f, right = 0f };
+            }
+        }
+    }
+
     public object GetAudioState(bool includeApps = true)
     {
         using var enumerator = new MMDeviceEnumerator();

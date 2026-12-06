@@ -54,6 +54,31 @@ export function diffBatteryHud(
   return null;
 }
 
+/** Caps Lock flips: value 100 = on, 0 = off. First sample is a baseline. */
+export function diffCapsLockHud(prev: boolean | null, next: boolean, now = Date.now()): HudEvent | null {
+  if (prev === null || prev === next) return null;
+  return { kind: 'capslock', value: next ? 100 : 0, at: now };
+}
+
+/**
+ * Turns a stream of stereo peaks (0..1) into 4 bar heights for the notch.
+ * Square-root curve so quiet music still moves; bars 1-4 = L, mix, mix(prev), R
+ * so the row ripples instead of jumping in lockstep.
+ */
+export function levelBars(level: { left: number; right: number }, prev: number[] = [0, 0, 0, 0]): number[] {
+  const c = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
+  const l = Math.sqrt(c(level.left));
+  const r = Math.sqrt(c(level.right));
+  const mix = (l + r) / 2;
+  const target = [l, mix, (mix + (prev[1] ?? 0)) / 2, r];
+  // fast attack, gentle release
+  return target.map((t, i) => {
+    const p = prev[i] ?? 0;
+    const v = t >= p ? t : p * 0.72 + t * 0.28;
+    return Math.round(Math.max(0.16, Math.min(1, v)) * 100) / 100;
+  });
+}
+
 export function isHudAllowed(event: HudEvent, modules: NotchModules): boolean {
   switch (event.kind) {
     case 'volume':
@@ -64,6 +89,8 @@ export function isHudAllowed(event: HudEvent, modules: NotchModules): boolean {
       return modules.hudBattery;
     case 'mic':
       return modules.hudMic;
+    case 'capslock':
+      return modules.hudCapsLock !== false;
     default:
       return false;
   }

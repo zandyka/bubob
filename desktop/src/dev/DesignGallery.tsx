@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import App, { type NotchPreview } from '../App';
 import type { HubSnapshot } from '../../shared/types';
 import { FALLBACK_SNAPSHOT } from '../shared/fallbackSnapshot';
+import { THEMES, themeCssVars } from '../../shared/themes';
+import { NotchFace } from '../notch/NotchFace';
 
 /**
  * Design gallery — every notch state side by side with mock data.
@@ -215,6 +217,7 @@ export function DesignGallery() {
   return (
     <div className="min-h-full p-8" style={{ background: '#0a0a0b' }}>
       <div className="mb-6 font-display text-[22px] font-semibold text-zinc-100">Bubob notch — design gallery</div>
+      <ThemeStrip />
       <div className="grid grid-cols-2 gap-6">
         {frames.map((f) => (
           <div key={f.title}>
@@ -233,6 +236,40 @@ export function DesignGallery() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Every glass theme as a tiny Control Center: blobs behind frosted panels. */
+function ThemeStrip() {
+  return (
+    <div className="mb-8 grid grid-cols-4 gap-4">
+      {THEMES.map((t) => (
+        <div
+          key={t.id}
+          data-accent={t.accent === 'tungsten' ? undefined : t.accent}
+          className="theme-backdrop relative h-[200px] rounded-2xl overflow-hidden ring-1 ring-white/[0.08] p-3 flex flex-col gap-2"
+          style={themeCssVars(t.id, 'medium') as React.CSSProperties}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-semibold text-zinc-100">{t.name}</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-orange-400" />
+          </div>
+          <div className="glass-panel rounded-xl px-3 py-2 flex items-center gap-3">
+            <div className="w-[64px] h-[22px] rounded-full bg-black grid place-items-center">
+              <NotchFace mood="happy" width={30} lookX={0} lookY={0} eyeStyle="pill" />
+            </div>
+            <div className="text-[11px] text-zinc-300">Bubob is here</div>
+          </div>
+          <div className="glass-panel rounded-xl px-3 py-2 flex-1">
+            <div className="text-[11px] text-zinc-400">Coding today</div>
+            <div className="text-[20px] font-mono-num text-zinc-100">3h 12m</div>
+            <div className="mt-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div className="h-full w-2/3 rounded-full bg-orange-400" />
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
