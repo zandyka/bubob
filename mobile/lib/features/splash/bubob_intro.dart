@@ -22,8 +22,10 @@ class BubobIntro extends StatefulWidget {
   State<BubobIntro> createState() => _BubobIntroState();
 }
 
-class _BubobIntroState extends State<BubobIntro> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: BubobIntro.duration);
+class _BubobIntroState extends State<BubobIntro>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: BubobIntro.duration);
   bool _started = false;
   bool _reported = false;
 
@@ -73,7 +75,9 @@ class _BubobIntroState extends State<BubobIntro> with SingleTickerProviderStateM
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _skip,
-        child: ColoredBox(
+        // Material gives the texts a proper DefaultTextStyle; without it Flutter
+        // draws its yellow "missing Material" double underline under every Text.
+        child: Material(
           color: NexoColors.bg,
           child: LayoutBuilder(
             builder: (context, box) {
@@ -86,7 +90,9 @@ class _BubobIntroState extends State<BubobIntro> with SingleTickerProviderStateM
                     children: [
                       Positioned.fill(
                         child: RepaintBoundary(
-                          child: CustomPaint(painter: _IntroPainter(frame: introFrame(t), unit: u)),
+                          child: CustomPaint(
+                              painter:
+                                  _IntroPainter(frame: introFrame(t), unit: u)),
                         ),
                       ),
                       Positioned(
@@ -129,7 +135,11 @@ class _Wordmark extends StatelessWidget {
                 opacity: introLetter(t, i),
                 child: Transform.translate(
                   offset: Offset(0, 14 * unit * (1 - introLetter(t, i))),
-                  child: Text(_letters[i], style: NexoText.display(40 * unit)),
+                  child: Text(
+                    _letters[i],
+                    style: NexoText.display(40 * unit)
+                        .copyWith(decoration: TextDecoration.none),
+                  ),
                 ),
               ),
           ],
@@ -139,7 +149,13 @@ class _Wordmark extends StatelessWidget {
           opacity: tagline,
           child: Text(
             'Your PC, in your pocket',
-            style: TextStyle(fontSize: 13.5 * unit, color: NexoColors.textMuted, letterSpacing: 0.1),
+            style: TextStyle(
+              fontFamily: BubobFonts.ui,
+              fontSize: 13.5 * unit,
+              color: NexoColors.textMuted,
+              letterSpacing: 0.1,
+              decoration: TextDecoration.none,
+            ),
           ),
         ),
       ],
@@ -165,14 +181,18 @@ class _IntroPainter extends CustomPainter {
     final pillH = 72 * u;
     final dotD = 22 * u;
 
-    final shapeColor = Color.lerp(NexoColors.accent, NexoColors.notch, f.blackness)!;
+    final shapeColor =
+        Color.lerp(NexoColors.accent, NexoColors.notch, f.blackness)!;
 
     // Warm glow under the shape while it is still a dot / turning black.
     if (f.glow > 0.01) {
-      final glowW = f.pillStarted ? introLerp(dotD, pillW, f.stretchX) : dotD * f.dotScale;
+      final glowW = f.pillStarted
+          ? introLerp(dotD, pillW, f.stretchX)
+          : dotD * f.dotScale;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: center, width: glowW + 24 * u, height: dotD + 24 * u),
+          Rect.fromCenter(
+              center: center, width: glowW + 24 * u, height: dotD + 24 * u),
           Radius.circular(40 * u),
         ),
         Paint()
@@ -186,7 +206,10 @@ class _IntroPainter extends CustomPainter {
       final grow = easeOutCubic(f.ring) * 46 * u;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: center, width: pillW + grow * 2, height: pillH + grow * 2),
+          Rect.fromCenter(
+              center: center,
+              width: pillW + grow * 2,
+              height: pillH + grow * 2),
           Radius.circular(pillH / 2 + grow),
         ),
         Paint()
@@ -199,14 +222,19 @@ class _IntroPainter extends CustomPainter {
     // The dot, then the stretching pill.
     if (!f.pillStarted) {
       if (f.dotScale > 0) {
-        canvas.drawCircle(center, dotD / 2 * f.dotScale, Paint()..color = shapeColor);
+        canvas.drawCircle(
+            center, dotD / 2 * f.dotScale, Paint()..color = shapeColor);
       }
       return;
     }
     final w = introLerp(dotD, pillW, f.stretchX);
     final h = introLerp(dotD, pillH, f.stretchY);
-    final rect = Rect.fromCenter(center: center, width: math.max(dotD * 0.8, w), height: math.max(dotD * 0.8, h));
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2));
+    final rect = Rect.fromCenter(
+        center: center,
+        width: math.max(dotD * 0.8, w),
+        height: math.max(dotD * 0.8, h));
+    final rrect =
+        RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2));
     canvas.drawRRect(rrect, Paint()..color = shapeColor);
     if (f.rim > 0) {
       canvas.drawRRect(
@@ -253,5 +281,6 @@ class _IntroPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _IntroPainter old) => old.frame != frame || old.unit != unit;
+  bool shouldRepaint(covariant _IntroPainter old) =>
+      old.frame != frame || old.unit != unit;
 }
