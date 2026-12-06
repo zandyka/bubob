@@ -1,13 +1,19 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../app/theme.dart';
 import 'intro_timeline.dart';
 
 /// Animated launch: Bubob's logo forms itself — a warm dot stretches into the
 /// black notch, the eyes draw in and open, glance around, blink and smile,
-/// then the wordmark rises in. Tap to skip; honours "remove animations".
+/// then the wordmark rises in. Tap to skip.
+///
+/// Built for low-end phones: the animation runs on its own frame clock (each frame
+/// moves it at most 50 ms, so a stutter slows it down instead of skipping the dot),
+/// starts only after the first frame is on screen, and paints without blur layers.
 ///
 /// [onDone] fires once the formation finishes (or is skipped). The last frame
 /// stays on screen until the parent swaps it out, so a slow start never flashes.
@@ -18,35 +24,46 @@ class BubobIntro extends StatefulWidget {
 
   static const duration = Duration(milliseconds: 2400);
 
+  /// Quiet pause after the first frame so app start-up work settles before the dot pops.
+  static const startDelay = Duration(milliseconds: 160);
+
   @override
   State<BubobIntro> createState() => _BubobIntroState();
 }
 
 class _BubobIntroState extends State<BubobIntro>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: BubobIntro.duration);
-  bool _started = false;
+  late final Ticker _ticker = createTicker(_onTick);
+  final ValueNotifier<double> _t = ValueNotifier<double>(0);
+  Duration _lastTick = Duration.zero;
+  double _clockMs = 0;
+  Timer? _startTimer;
   bool _reported = false;
 
   @override
   void initState() {
     super.initState();
-    _c.addStatusListener((status) {
-      if (status == AnimationStatus.completed) _finish();
+    // Many budget phones switch system animations off in battery saver; the intro
+    // still plays (it is short, calm and tap-to-skip) instead of jumping to the end.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _startTimer = Timer(BubobIntro.startDelay, () {
+        if (mounted && !_reported) _ticker.start();
+      });
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (MediaQuery.of(context).disableAnimations) {
-      _c.value = 1;
-      Future<void>.delayed(const Duration(milliseconds: 250), _finish);
-    } else {
-      _c.forward();
+  void _onTick(Duration elapsed) {
+    final dtMs = (elapsed - _lastTick).inMicroseconds / 1000.0;
+    _lastTick = elapsed;
+    _clockMs = advanceIntroClock(_clockMs, dtMs);
+    final total = BubobIntro.duration.inMilliseconds.toDouble();
+    final overCap = elapsed.inMilliseconds >= introHardCapMs;
+    final t = overCap ? 1.0 : (_clockMs / total).clamp(0.0, 1.0).toDouble();
+    _t.value = t;
+    if (t >= 1) {
+      _ticker.stop();
+      _finish();
     }
   }
 
@@ -57,14 +74,17 @@ class _BubobIntroState extends State<BubobIntro>
   }
 
   void _skip() {
-    if (_c.isAnimating) _c.stop();
-    _c.value = 1;
+    _startTimer?.cancel();
+    if (_ticker.isActive) _ticker.stop();
+    _t.value = 1;
     _finish();
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _startTimer?.cancel();
+    _ticker.dispose();
+    _t.dispose();
     super.dispose();
   }
 
@@ -83,9 +103,9 @@ class _BubobIntroState extends State<BubobIntro>
             builder: (context, box) {
               final u = math.min(box.maxWidth, 420.0) / 420.0;
               return AnimatedBuilder(
-                animation: _c,
+                animation: _t,
                 builder: (context, _) {
-                  final t = _c.value;
+                  final t = _t.value;
                   return Stack(
                     children: [
                       Positioned.fill(
@@ -131,31 +151,30 @@ class _Wordmark extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (var i = 0; i < _letters.length; i++)
-              Opacity(
-                opacity: introLetter(t, i),
-                child: Transform.translate(
-                  offset: Offset(0, 14 * unit * (1 - introLetter(t, i))),
-                  child: Text(
-                    _letters[i],
-                    style: NexoText.display(40 * unit)
-                        .copyWith(decoration: TextDecoration.none),
-                  ),
+              Transform.translate(
+                offset: Offset(0, 14 * unit * (1 - introLetter(t, i))),
+                // Colour alpha instead of Opacity: no offscreen layer per letter per frame.
+                child: Text(
+                  _letters[i],
+                  style: NexoText.display(
+                    40 * unit,
+                    color: NexoColors.textPrimary
+                        .withValues(alpha: introLetter(t, i)),
+                  ).copyWith(decoration: TextDecoration.none),
                 ),
               ),
           ],
         ),
         SizedBox(height: 10 * unit),
-        Opacity(
-          opacity: tagline,
-          child: Text(
-            'Your PC, in your pocket',
-            style: TextStyle(
-              fontFamily: BubobFonts.ui,
-              fontSize: 13.5 * unit,
-              color: NexoColors.textMuted,
-              letterSpacing: 0.1,
-              decoration: TextDecoration.none,
-            ),
+        Text(
+          'Your PC, in your pocket',
+          style: TextStyle(
+            fontFamily: BubobFonts.ui,
+            fontSize: 13.5 * unit,
+            color: NexoColors.textMuted
+                .withValues(alpha: NexoColors.textMuted.a * tagline),
+            letterSpacing: 0.1,
+            decoration: TextDecoration.none,
           ),
         ),
       ],
@@ -189,15 +208,17 @@ class _IntroPainter extends CustomPainter {
       final glowW = f.pillStarted
           ? introLerp(dotD, pillW, f.stretchX)
           : dotD * f.dotScale;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-              center: center, width: glowW + 24 * u, height: dotD + 24 * u),
-          Radius.circular(40 * u),
-        ),
+      // Radial gradient instead of MaskFilter.blur: same soft glow, no blur pass
+      // (blur is the slowest thing a low-end GPU can be asked for here).
+      final glowRect = Rect.fromCenter(
+          center: center, width: glowW + 96 * u, height: dotD + 96 * u);
+      canvas.drawOval(
+        glowRect,
         Paint()
-          ..color = NexoColors.accent.withValues(alpha: 0.35 * f.glow)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 22 * u),
+          ..shader = RadialGradient(colors: [
+            NexoColors.accent.withValues(alpha: 0.32 * f.glow),
+            NexoColors.accent.withValues(alpha: 0),
+          ]).createShader(glowRect),
       );
     }
 

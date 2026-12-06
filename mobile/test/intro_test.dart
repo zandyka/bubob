@@ -49,17 +49,34 @@ void main() {
     });
   });
 
-  testWidgets('reports done after the formation, and a tap skips it', (tester) async {
-    var done = 0;
-    await tester.pumpWidget(MaterialApp(home: BubobIntro(onDone: () => done++)));
-    expect(find.text('B'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1000));
-    expect(done, 0);
-    await tester.pump(BubobIntro.duration);
-    expect(done, 1);
+  test('the intro clock never jumps more than one step per frame', () {
+    expect(advanceIntroClock(0, 16), 16);
+    expect(advanceIntroClock(100, 900), 100 + introMaxStepMs);
+    expect(advanceIntroClock(100, -5), 100);
+  });
 
+  testWidgets('a long stall slows the intro instead of skipping the dot',
+      (tester) async {
+    var done = 0;
+    await tester
+        .pumpWidget(MaterialApp(home: BubobIntro(onDone: () => done++)));
+    expect(find.text('B'), findsOneWidget);
+    await tester
+        .pump(BubobIntro.startDelay); // first frame + settle, ticker starts
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(
+        const Duration(milliseconds: 3000)); // one huge hitch on a slow phone
+    expect(done, 0); // advanced only 50 ms of animation, not 3 s
+    for (var i = 0; i < 400 && done == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(done, 1);
+  });
+
+  testWidgets('a tap skips it', (tester) async {
     var skipped = 0;
-    await tester.pumpWidget(MaterialApp(home: BubobIntro(key: UniqueKey(), onDone: () => skipped++)));
+    await tester
+        .pumpWidget(MaterialApp(home: BubobIntro(onDone: () => skipped++)));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byType(BubobIntro));
     await tester.pump();

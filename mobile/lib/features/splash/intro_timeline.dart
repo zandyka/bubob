@@ -10,7 +10,8 @@ import 'dart:math' as math;
 ///   0.74–0.80  a blink
 ///   0.80–1.00  a happy squint, an accent ring pulse, the wordmark rises in
 
-double introInterval(double t, double begin, double end) => ((t - begin) / (end - begin)).clamp(0.0, 1.0).toDouble();
+double introInterval(double t, double begin, double end) =>
+    ((t - begin) / (end - begin)).clamp(0.0, 1.0).toDouble();
 
 double easeOutBack(double x, [double s = 1.70158]) {
   final p = x - 1;
@@ -19,7 +20,8 @@ double easeOutBack(double x, [double s = 1.70158]) {
 
 double easeOutCubic(double x) => 1 - math.pow(1 - x, 3).toDouble();
 
-double easeInOutCubic(double x) => x < 0.5 ? 4 * x * x * x : 1 - math.pow(-2 * x + 2, 3).toDouble() / 2;
+double easeInOutCubic(double x) =>
+    x < 0.5 ? 4 * x * x * x : 1 - math.pow(-2 * x + 2, 3).toDouble() / 2;
 
 double introLerp(double a, double b, double t) => a + (b - a) * t;
 
@@ -75,13 +77,20 @@ class IntroFrame {
 
 IntroFrame introFrame(double t) {
   final dot = easeOutBack(introInterval(t, 0.0, 0.14), 2.2);
-  final sx = introInterval(t, 0.12, 0.40) == 0 ? 0.0 : easeOutBack(introInterval(t, 0.12, 0.40), 1.4);
-  final sy = introInterval(t, 0.18, 0.42) == 0 ? 0.0 : easeOutBack(introInterval(t, 0.18, 0.42), 2.0);
+  final sx = introInterval(t, 0.12, 0.40) == 0
+      ? 0.0
+      : easeOutBack(introInterval(t, 0.12, 0.40), 1.4);
+  final sy = introInterval(t, 0.18, 0.42) == 0
+      ? 0.0
+      : easeOutBack(introInterval(t, 0.18, 0.42), 2.0);
   final blackness = easeInOutCubic(introInterval(t, 0.14, 0.34));
-  final glow = math.min(introInterval(t, 0.0, 0.12), 1 - introInterval(t, 0.30, 0.55));
+  final glow =
+      math.min(introInterval(t, 0.0, 0.12), 1 - introInterval(t, 0.30, 0.55));
   final rim = introInterval(t, 0.30, 0.46);
   final eyeWidth = easeOutCubic(introInterval(t, 0.38, 0.48));
-  final open = introInterval(t, 0.46, 0.58) == 0 ? 0.0 : easeOutBack(introInterval(t, 0.46, 0.58), 2.4);
+  final open = introInterval(t, 0.46, 0.58) == 0
+      ? 0.0
+      : easeOutBack(introInterval(t, 0.46, 0.58), 2.4);
   final blink = 1 - 0.9 * math.sin(math.pi * introInterval(t, 0.74, 0.80));
   final happyUp = easeOutCubic(introInterval(t, 0.82, 0.86));
   final happyDown = easeOutCubic(introInterval(t, 0.93, 0.97));
@@ -109,6 +118,18 @@ double lookAt(double p) {
 }
 
 /// Wordmark letters rise in one after another; [index] is the letter position.
-double introLetter(double t, int index) => easeOutCubic(introInterval(t, 0.70 + 0.04 * index, 0.84 + 0.04 * index));
+double introLetter(double t, int index) =>
+    easeOutCubic(introInterval(t, 0.70 + 0.04 * index, 0.84 + 0.04 * index));
 
 double introTagline(double t) => easeOutCubic(introInterval(t, 0.88, 1.0));
+
+/// Longest step the intro clock may take in one frame. On a slow phone a 200 ms
+/// hitch then moves the animation 50 ms instead of jumping past the dot and pill.
+const double introMaxStepMs = 50;
+
+/// Wall-clock safety net: however slow the phone, the intro ends by then.
+const double introHardCapMs = 6000;
+
+/// Advances the intro's own clock by one frame's [dtMs], clamped to [introMaxStepMs].
+double advanceIntroClock(double virtualMs, double dtMs) =>
+    virtualMs + dtMs.clamp(0.0, introMaxStepMs).toDouble();
