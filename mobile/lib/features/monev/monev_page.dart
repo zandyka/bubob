@@ -160,7 +160,7 @@ class _MonevPageState extends State<MonevPage> {
             ),
             BubobRow(
               icon: Icons.bolt_rounded,
-              iconColor: NexoColors.accent,
+              iconColor: BubobTheme.of(context).accent,
               title: 'Auto-isi darurat sekarang',
               subtitle: 'Mengisi dan mengirim laporan hari ini sekarang juga.',
               onTap: busy

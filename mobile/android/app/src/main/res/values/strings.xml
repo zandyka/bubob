@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bubob_widget_name">Bubob</string>
+    <string name="bubob_widget_description">Your PC at a glance: connection, coding time, quota and the next timer or prayer.</string>
+    <string name="bubob_widget_setup">Open Bubob once to set up</string>
+    <string name="bubob_widget_online">Online · %1$s</string>
+    <string name="bubob_widget_offline">Offline · %1$s</string>
+    <string name="bubob_widget_coding_today">coding today</string>
+    <string name="bubob_widget_quota">Quota %1$d%%</string>
+    <string name="bubob_widget_lock">Lock PC</string>
+    <string name="bubob_widget_awake">Keep awake</string>
+</resources>

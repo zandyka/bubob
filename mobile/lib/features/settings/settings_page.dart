@@ -10,6 +10,7 @@ import '../../ui/page.dart';
 import '../../ui/section.dart';
 import '../../ui/sheets.dart';
 import '../../ui/toast.dart';
+import 'appearance_page.dart';
 import 'connect_anywhere_page.dart';
 
 /// Settings: connection, this phone, preferences, about and unpair.
@@ -126,7 +127,7 @@ class _ConnectionSection extends StatelessWidget {
             ),
             BubobRow(
               icon: Icons.travel_explore_rounded,
-              iconColor: hasRelay ? NexoColors.accent : null,
+              iconColor: hasRelay ? BubobTheme.of(context).accent : null,
               title: 'Connect from anywhere',
               subtitle: relaySubtitle,
               chevron: true,
@@ -197,6 +198,16 @@ class _PreferencesSection extends StatelessWidget {
         const SectionHeader('Preferences'),
         BubobGroup(
           children: [
+            BubobRow(
+              icon: Icons.palette_outlined,
+              iconColor: BubobTheme.of(context).accent,
+              title: 'Appearance',
+              subtitle: prefs.matchPc
+                  ? 'Glass theme · matches your PC'
+                  : 'Glass theme · ${themePresetById(prefs.themeId).name}',
+              chevron: true,
+              onTap: () => pushPage<void>(context, const AppearancePage()),
+            ),
             ToggleRow(
               icon: Icons.vibration_rounded,
               title: 'Haptics',

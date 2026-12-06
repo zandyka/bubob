@@ -178,7 +178,7 @@ class _DownloadsSection extends StatelessWidget {
               for (final d in downloads.take(10))
                 BubobRow(
                   icon: Icons.downloading_rounded,
-                  iconColor: NexoColors.accent,
+                  iconColor: BubobTheme.of(context).accent,
                   title: d.name,
                   subtitle: d.sizeBytes > 0 ? '${formatBytesCompact(d.sizeBytes)} so far' : 'Starting…',
                   subtitleLines: 1,

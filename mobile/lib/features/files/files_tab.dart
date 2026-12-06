@@ -11,6 +11,7 @@ import '../../core/services/remote_controller.dart';
 import '../../ui/buttons.dart';
 import '../../ui/fields.dart';
 import '../../ui/haptics.dart';
+import '../../ui/inner_back.dart';
 import '../../ui/page.dart';
 import '../../ui/section.dart';
 import '../../ui/segmented.dart';
@@ -65,8 +66,15 @@ class _FilesTabState extends State<FilesTab> {
             index: _mode.index,
             children: [
               const _TrayView(),
-              if (_opened.contains(_FilesMode.explorer)) const _ExplorerView() else const SizedBox.shrink(),
-              if (_opened.contains(_FilesMode.screenshots)) const ScreenshotsView() else const SizedBox.shrink(),
+              // Hidden views get no tickers, and the explorer only takes Android back while shown.
+              if (_opened.contains(_FilesMode.explorer))
+                TickerMode(enabled: _mode == _FilesMode.explorer, child: const _ExplorerView())
+              else
+                const SizedBox.shrink(),
+              if (_opened.contains(_FilesMode.screenshots))
+                TickerMode(enabled: _mode == _FilesMode.screenshots, child: const ScreenshotsView())
+              else
+                const SizedBox.shrink(),
             ],
           ),
         ),
@@ -114,7 +122,7 @@ class _TrayView extends StatelessWidget {
     final ctrl = context.read<RemoteController>();
 
     return RefreshIndicator(
-      color: NexoColors.accent,
+      color: BubobTheme.of(context).accent,
       backgroundColor: NexoColors.surface,
       onRefresh: () async {
         await runGuarded(context, ctrl.refreshFiles);
@@ -131,13 +139,13 @@ class _TrayView extends StatelessWidget {
             const SizedBox(height: BubobSpace.m),
           ],
           BubobCard(
-            borderColor: uploadPct != null ? NexoColors.accentBorder : null,
+            borderColor: uploadPct != null ? BubobTheme.of(context).accentBorder : null,
             onTap: uploadPct != null || viaRelay ? null : () => _send(context),
             child: Row(
               children: [
                 RowIcon(
                   uploadPct != null ? Icons.cloud_upload_outlined : Icons.north_east_rounded,
-                  color: uploadPct != null ? NexoColors.accent : null,
+                  color: uploadPct != null ? BubobTheme.of(context).accent : null,
                 ),
                 const SizedBox(width: BubobSpace.m),
                 Expanded(
@@ -174,7 +182,7 @@ class _TrayView extends StatelessWidget {
                 for (final d in downloads.take(8))
                   BubobRow(
                     icon: Icons.downloading_rounded,
-                    iconColor: NexoColors.accent,
+                    iconColor: BubobTheme.of(context).accent,
                     title: d.name,
                     subtitle: d.sizeBytes > 0 ? '${formatBytesCompact(d.sizeBytes)} so far' : 'Starting…',
                     subtitleLines: 1,
@@ -214,7 +222,7 @@ class _TrayRow extends StatelessWidget {
       children: [
         BubobRow(
           icon: fromPc ? Icons.south_west_rounded : Icons.north_east_rounded,
-          iconColor: fromPc ? NexoColors.accent : null,
+          iconColor: fromPc ? BubobTheme.of(context).accent : null,
           title: item.name,
           subtitle: '${formatBytesCompact(item.sizeBytes)} · ${fromPc ? 'from your PC' : 'sent to your PC'}',
           subtitleLines: 1,
@@ -399,6 +407,19 @@ class _ExplorerViewState extends State<_ExplorerView> {
 
   @override
   Widget build(BuildContext context) {
+    final parent = _listing?.parentPath;
+    // Android back goes up one folder before leaving the tab.
+    return InnerBackHandler(
+      enabled: parent != null && parent.isNotEmpty,
+      onBack: () {
+        final up = _listing?.parentPath;
+        if (up != null && up.isNotEmpty) _openFresh(up);
+      },
+      child: _buildExplorer(context),
+    );
+  }
+
+  Widget _buildExplorer(BuildContext context) {
     // Explorer data lives in this State; the controller is only watched for upload progress.
     final uploadPct = context.select<RemoteController, double?>((c) => c.uploadProgress);
     final listing = _listing;
@@ -512,7 +533,7 @@ class _ExplorerViewState extends State<_ExplorerView> {
     }
     if (listing == null || listing.entries.isEmpty) {
       return RefreshIndicator(
-        color: NexoColors.accent,
+        color: BubobTheme.of(context).accent,
         backgroundColor: NexoColors.surface,
         onRefresh: () => listing == null ? _init() : _open(listing.currentPath),
         child: ListView(
@@ -532,7 +553,7 @@ class _ExplorerViewState extends State<_ExplorerView> {
       );
     }
     return RefreshIndicator(
-      color: NexoColors.accent,
+      color: BubobTheme.of(context).accent,
       backgroundColor: NexoColors.surface,
       onRefresh: () => _open(listing.currentPath),
       child: ListView.separated(

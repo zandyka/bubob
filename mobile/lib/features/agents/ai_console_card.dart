@@ -126,7 +126,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.folder_open_rounded, size: 17, color: NexoColors.accent),
+                        Icon(Icons.folder_open_rounded, size: 17, color: BubobTheme.of(context).accent),
                         const SizedBox(width: 8),
                         const Text(
                           'Pick a project folder',
@@ -150,7 +150,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                           hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 12.5),
                           prefixIcon: const Icon(Icons.search_rounded, size: 17, color: NexoColors.textMuted),
                           filled: true,
-                          fillColor: NexoColors.bg,
+                          fillColor: BubobTheme.of(context).glassFill,
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                           border: OutlineInputBorder(
@@ -163,7 +163,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: NexoColors.accent),
+                            borderSide: BorderSide(color: BubobTheme.of(context).accent),
                           ),
                         ),
                       ),
@@ -183,7 +183,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                             leading: Icon(
                               selected ? Icons.check_circle_rounded : Icons.folder_outlined,
                               size: 18,
-                              color: selected ? NexoColors.accent : NexoColors.textMuted,
+                              color: selected ? BubobTheme.of(context).accent : NexoColors.textMuted,
                             ),
                             title: Text(
                               _folderName(w),
@@ -245,9 +245,9 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
     return Container(
       padding: const EdgeInsets.fromLTRB(BubobSpace.l, 14, BubobSpace.l, BubobSpace.l),
       decoration: BoxDecoration(
-        color: NexoColors.surface,
+        color: BubobTheme.of(context).glassFill,
         borderRadius: BorderRadius.circular(BubobRadii.l),
-        border: Border.all(color: working ? NexoColors.accentBorder : NexoColors.border),
+        border: Border.all(color: working ? BubobTheme.of(context).accentBorder : NexoColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,7 +255,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
           // Header
           Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded, size: 15, color: NexoColors.accent),
+              Icon(Icons.auto_awesome_rounded, size: 15, color: BubobTheme.of(context).accent),
               const SizedBox(width: 7),
               Text(
                 vibecode != null ? 'Live progress' : 'Live feed',
@@ -294,10 +294,10 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: const BoxDecoration(color: NexoColors.accent, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: BubobTheme.of(context).accent, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 5),
-                const Text('live', style: TextStyle(fontSize: 11.5, color: NexoColors.accent)),
+                Text('live', style: TextStyle(fontSize: 11.5, color: BubobTheme.of(context).accent)),
               ],
             ],
           ),
@@ -372,7 +372,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                     Icon(
                       Icons.folder_outlined,
                       size: 16,
-                      color: cwd != null ? NexoColors.accent : NexoColors.textMuted,
+                      color: cwd != null ? BubobTheme.of(context).accent : NexoColors.textMuted,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -416,7 +416,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                     hintText: 'Ask ${agentCliLabel(cli)} to do something…',
                     hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 13),
                     filled: true,
-                    fillColor: NexoColors.bg,
+                    fillColor: BubobTheme.of(context).glassFill,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                     border: OutlineInputBorder(
@@ -429,7 +429,7 @@ class _AiConsoleCardState extends State<AiConsoleCard> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: NexoColors.accent),
+                      borderSide: BorderSide(color: BubobTheme.of(context).accent),
                     ),
                   ),
                 ),
@@ -518,7 +518,7 @@ class _FeedLine extends StatelessWidget {
       case 'prompt':
         return _iconLine(
           Icons.subdirectory_arrow_right_rounded,
-          NexoColors.accent,
+          BubobTheme.of(context).accent,
           text,
           NexoColors.textPrimary,
           weight: FontWeight.w700,
@@ -584,7 +584,7 @@ class _RunStatusRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final who = agentCliLabel(run.cli);
     final (String label, Color color) = switch (run.status) {
-      'running' => ('$who is working on it', NexoColors.accent),
+      'running' => ('$who is working on it', BubobTheme.of(context).accent),
       'done' => ('$who finished', NexoColors.success),
       'error' => ('$who hit a problem', NexoColors.danger),
       'stopped' => ('Stopped', NexoColors.textMuted),
@@ -676,9 +676,9 @@ class _AgentChip extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? NexoColors.accentMuted : NexoColors.surfaceRaised,
+          color: selected ? BubobTheme.of(context).accentMuted : NexoColors.surfaceRaised,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? NexoColors.accentBorder : NexoColors.border),
+          border: Border.all(color: selected ? BubobTheme.of(context).accentBorder : NexoColors.border),
         ),
         child: Text(
           label,
@@ -807,7 +807,7 @@ class _VibecodeProgressView extends StatelessWidget {
                           color: step.status == 'done'
                               ? NexoColors.success
                               : step.status == 'in_progress'
-                                  ? NexoColors.accent
+                                  ? BubobTheme.of(context).accent
                                   : step.status == 'failed'
                                       ? NexoColors.danger
                                       : NexoColors.textMuted,
@@ -923,7 +923,7 @@ class _VibecodeProgressView extends StatelessWidget {
                       style: NexoText.mono.copyWith(
                         fontSize: 10,
                         color: cmd.status == 'running'
-                            ? NexoColors.accent
+                            ? BubobTheme.of(context).accent
                             : cmd.status == 'failed'
                                 ? NexoColors.danger
                                 : NexoColors.success,

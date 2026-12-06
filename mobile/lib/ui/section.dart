@@ -71,11 +71,7 @@ class BubobGroup extends StatelessWidget {
     }
     return Container(
       padding: padding,
-      decoration: BoxDecoration(
-        color: color ?? NexoColors.surface,
-        borderRadius: BorderRadius.circular(BubobRadii.l),
-        border: Border.all(color: borderColor ?? NexoColors.border),
-      ),
+      decoration: BubobTheme.of(context).glassBox(radius: BubobRadii.l, color: color, borderColor: borderColor),
       clipBehavior: Clip.antiAlias,
       child: Material(
         type: MaterialType.transparency,
@@ -105,22 +101,23 @@ class BubobCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = Padding(padding: padding, child: child);
-    return Material(
-      color: color ?? NexoColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(BubobRadii.l),
-        side: BorderSide(color: borderColor ?? NexoColors.border),
+    // Frosted glass faked with translucency over the blob backdrop (no per-card blur).
+    return DecoratedBox(
+      decoration: BubobTheme.of(context).glassBox(radius: BubobRadii.l, color: color, borderColor: borderColor),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(BubobRadii.l)),
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? body
+            : InkWell(
+                onTap: () {
+                  Haptics.selection();
+                  onTap!();
+                },
+                child: body,
+              ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? body
-          : InkWell(
-              onTap: () {
-                Haptics.selection();
-                onTap!();
-              },
-              child: body,
-            ),
     );
   }
 }
@@ -254,7 +251,7 @@ class ToggleRow extends StatelessWidget {
     return MergeSemantics(
       child: BubobRow(
         icon: icon,
-        iconColor: value ? NexoColors.accent : null,
+        iconColor: value ? BubobTheme.of(context).accent : null,
         title: title,
         subtitle: subtitle,
         onTap: onChanged == null ? null : () => onChanged!(!value),
@@ -413,7 +410,7 @@ class BubobProgressBar extends StatelessWidget {
         minHeight: height,
         value: value?.clamp(0.0, 1.0),
         backgroundColor: NexoColors.border,
-        valueColor: AlwaysStoppedAnimation(color ?? NexoColors.accent),
+        valueColor: AlwaysStoppedAnimation(color ?? BubobTheme.of(context).accent),
       ),
     );
   }

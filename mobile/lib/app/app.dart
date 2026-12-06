@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/models/hub_models.dart';
 import '../core/services/remote_controller.dart';
 import '../features/onboarding/onboarding_flow.dart';
 import '../features/splash/bubob_intro.dart';
@@ -20,21 +21,65 @@ class BubobApp extends StatelessWidget {
         ChangeNotifierProvider<AppPrefs>(create: (_) => AppPrefs()..load()),
         ChangeNotifierProvider<RemoteController>(create: (_) => RemoteController()..init()),
       ],
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: NexoColors.bg,
-          systemNavigationBarIconBrightness: Brightness.light,
-        ),
-        child: MaterialApp(
-          title: 'Bubob',
-          debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.dark,
-          theme: buildBubobTheme(),
-          darkTheme: buildBubobTheme(),
-          home: const AppGate(),
-        ),
+      child: const _ThemedApp(),
+    );
+  }
+}
+
+/// Picks the colour theme (the PC's when "Match my PC" is on, else the phone's)
+/// and cross-fades between themes in ~300 ms.
+class _ThemedApp extends StatefulWidget {
+  const _ThemedApp();
+
+  @override
+  State<_ThemedApp> createState() => _ThemedAppState();
+}
+
+class _ThemedAppState extends State<_ThemedApp> {
+  static final Map<String, ThemeData> _cache = {};
+
+  static ThemeData _themeFor(String theme, String glass) =>
+      _cache.putIfAbsent('$theme/$glass', () => buildBubobTheme(BubobTheme.fromIds(theme, glass)));
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = context.select<AppPrefs, (bool, String, String, String?, String?)>(
+      (p) => (p.matchPc, p.themeId, p.glassStrength, p.lastPcTheme, p.lastPcGlass),
+    );
+    final pc = context.select<RemoteController, PcAppearance?>((c) => c.snapshot.appearance);
+    final (matchPc, phoneTheme, phoneGlass, lastPcTheme, lastPcGlass) = prefs;
+    if (pc != null && (pc.theme != lastPcTheme || pc.glassStrength != lastPcGlass)) {
+      // Remember the PC's look so the app keeps it while the PC is offline.
+      final appPrefs = context.read<AppPrefs>();
+      WidgetsBinding.instance.addPostFrameCallback((_) => appPrefs.rememberPcTheme(pc.theme, pc.glassStrength));
+    }
+    final active = resolveActiveTheme(
+      matchPc: matchPc,
+      phoneTheme: phoneTheme,
+      phoneGlass: phoneGlass,
+      pcTheme: pc?.theme,
+      pcGlass: pc?.glassStrength,
+      lastPcTheme: lastPcTheme,
+      lastPcGlass: lastPcGlass,
+    );
+    final theme = _themeFor(active.theme, active.glass);
+    final bg = theme.scaffoldBackgroundColor;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: bg,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: MaterialApp(
+        title: 'Bubob',
+        debugShowCheckedModeBanner: false,
+        themeMode: ThemeMode.dark,
+        theme: theme,
+        darkTheme: theme,
+        themeAnimationDuration: const Duration(milliseconds: 300),
+        themeAnimationCurve: Curves.easeOutCubic,
+        home: const AppGate(),
       ),
     );
   }

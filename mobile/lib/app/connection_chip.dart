@@ -26,7 +26,7 @@ class ConnectionChip extends StatelessWidget {
       icon = viaRelay ? Icons.public_rounded : Icons.wifi_rounded;
     } else if (connecting) {
       label = 'Connecting';
-      dot = NexoColors.accent;
+      dot = BubobTheme.of(context).accent;
       icon = Icons.sync_rounded;
     } else {
       label = 'Offline';

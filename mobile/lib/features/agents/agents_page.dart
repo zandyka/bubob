@@ -81,7 +81,7 @@ class _LiveSessions extends StatelessWidget {
               for (final a in agents.take(12))
                 BubobRow(
                   icon: Icons.smart_toy_outlined,
-                  iconColor: a.status == 'working' ? NexoColors.accent : null,
+                  iconColor: a.status == 'working' ? BubobTheme.of(context).accent : null,
                   title: a.project.isEmpty ? a.label : '${a.label} · ${a.project}',
                   subtitle: a.latestSummary.isEmpty ? a.status : a.latestSummary,
                   trailing: a.status == 'working' ? const LiveDot() : Text(a.status, style: NexoText.caption),
@@ -110,7 +110,7 @@ class _RecentRuns extends StatelessWidget {
             for (final r in sorted.take(8))
               BubobRow(
                 icon: r.isRunning ? Icons.play_circle_outline_rounded : Icons.history_rounded,
-                iconColor: r.isRunning ? NexoColors.accent : null,
+                iconColor: r.isRunning ? BubobTheme.of(context).accent : null,
                 title: r.prompt.isEmpty ? agentCliLabel(r.cli) : r.prompt,
                 subtitle: [
                   agentCliLabel(r.cli),

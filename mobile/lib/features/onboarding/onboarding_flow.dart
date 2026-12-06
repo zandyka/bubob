@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../app/prefs.dart';
 import '../../app/theme.dart';
 import '../../core/services/remote_controller.dart';
+import '../../ui/backdrop.dart';
 import '../../ui/bubob_face.dart';
 import '../../ui/buttons.dart';
 import 'pairing_screen.dart';
@@ -45,30 +46,33 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         if (step == _Step.pair) _go(_Step.welcome);
         if (step == _Step.done) widget.onFinished();
       },
-      child: Scaffold(
-        backgroundColor: NexoColors.bg,
-        body: SafeArea(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 280),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: switch (step) {
-              _Step.welcome => _WelcomeStep(
-                  key: const ValueKey('welcome'),
-                  onNext: () {
-                    context.read<AppPrefs>().markWelcomeSeen();
-                    _go(_Step.pair);
-                  },
-                ),
-              _Step.pair => PairingScreen(
-                  key: const ValueKey('pair'),
-                  onPaired: () => _go(_Step.done),
-                ),
-              _Step.done => _DoneStep(
-                  key: const ValueKey('done'),
-                  onFinish: widget.onFinished,
-                ),
-            },
+      // The theme's blob world behind every step (same as BubobScaffold pages).
+      child: BubobBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: switch (step) {
+                _Step.welcome => _WelcomeStep(
+                    key: const ValueKey('welcome'),
+                    onNext: () {
+                      context.read<AppPrefs>().markWelcomeSeen();
+                      _go(_Step.pair);
+                    },
+                  ),
+                _Step.pair => PairingScreen(
+                    key: const ValueKey('pair'),
+                    onPaired: () => _go(_Step.done),
+                  ),
+                _Step.done => _DoneStep(
+                    key: const ValueKey('done'),
+                    onFinish: widget.onFinished,
+                  ),
+              },
+            ),
           ),
         ),
       ),
@@ -83,7 +87,11 @@ class _WelcomeStep extends StatelessWidget {
 
   static const _points = [
     (Icons.blur_on_rounded, 'Your PC at a glance', 'Coding time, music, AI agents and how your PC is doing.'),
-    (Icons.tune_rounded, 'Control it from anywhere in the room', 'Sound, media, trackpad, keyboard, the live screen and power.'),
+    (
+      Icons.tune_rounded,
+      'Control it from anywhere in the room',
+      'Sound, media, trackpad, keyboard, the live screen and power.'
+    ),
     (Icons.swap_vert_rounded, 'Move things across', 'Files and screenshots go both ways in a tap.'),
   ];
 
@@ -116,7 +124,7 @@ class _WelcomeStep extends StatelessWidget {
                         Container(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(color: NexoColors.fill, borderRadius: BorderRadius.circular(12)),
+                          decoration: BubobTheme.of(context).glassBox(radius: 12, strong: true),
                           child: Icon(p.$1, size: 20, color: NexoColors.textPrimary),
                         ),
                         const SizedBox(width: BubobSpace.m),
@@ -183,8 +191,10 @@ class _DoneStep extends StatelessWidget {
                     style: const TextStyle(fontSize: 16, height: 1.4, color: NexoColors.textSecondary),
                   ),
                   const SizedBox(height: BubobSpace.xxl),
-                  const _Tip(icon: Icons.blur_on_rounded, text: 'Pulse shows what your PC is up to. Pull down to refresh.'),
-                  const _Tip(icon: Icons.touch_app_rounded, text: 'Deck turns your phone into a trackpad, keyboard and mic.'),
+                  const _Tip(
+                      icon: Icons.blur_on_rounded, text: 'Pulse shows what your PC is up to. Pull down to refresh.'),
+                  const _Tip(
+                      icon: Icons.touch_app_rounded, text: 'Deck turns your phone into a trackpad, keyboard and mic.'),
                   _Tip(
                     icon: Icons.public_rounded,
                     text: hasRelay
@@ -217,7 +227,8 @@ class _Tip extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: NexoColors.textSecondary),
           const SizedBox(width: BubobSpace.m),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 14.5, height: 1.45, color: NexoColors.textPrimary))),
+          Expanded(
+              child: Text(text, style: const TextStyle(fontSize: 14.5, height: 1.45, color: NexoColors.textPrimary))),
         ],
       ),
     );

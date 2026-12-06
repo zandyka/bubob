@@ -1,3 +1,4 @@
+import '../../app/theme_presets.dart';
 import '../relay/relay_crypto.dart';
 
 String buildBubobHttpBase(String rawHost, int port) {
@@ -1361,6 +1362,52 @@ List<CommandAction> parseCommandActions(dynamic v) {
 
 const Object _unset = Object();
 
+/// The PC's look (`snapshot.appearance`). The phone only needs [theme] and
+/// [glassStrength]; the rest is kept for completeness. Unknown theme ids
+/// become Obsidian, unknown glass strengths Medium.
+class PcAppearance {
+  final String accent;
+  final String eyeStyle;
+  final String eyeColor;
+  final double notchScale;
+  final String personality;
+  final String standbyClock;
+  final bool standbyPixelShift;
+  final bool standbyNightDim;
+  final String theme;
+  final String glassStrength;
+
+  const PcAppearance({
+    this.accent = '',
+    this.eyeStyle = '',
+    this.eyeColor = '',
+    this.notchScale = 1,
+    this.personality = '',
+    this.standbyClock = '',
+    this.standbyPixelShift = false,
+    this.standbyNightDim = false,
+    this.theme = defaultThemeId,
+    this.glassStrength = 'medium',
+  });
+
+  static PcAppearance? tryParse(dynamic v) {
+    if (v is! Map) return null;
+    final j = Map<String, dynamic>.from(v);
+    return PcAppearance(
+      accent: _parseString(j['accent']),
+      eyeStyle: _parseString(j['eyeStyle']),
+      eyeColor: _parseString(j['eyeColor']),
+      notchScale: _parseDoubleOrNull(j['notchScale']) ?? 1,
+      personality: _parseString(j['personality']),
+      standbyClock: _parseString(j['standbyClock']),
+      standbyPixelShift: _parseBool(j['standbyPixelShift']),
+      standbyNightDim: _parseBool(j['standbyNightDim']),
+      theme: themePresetById(j['theme'] is String ? j['theme'] as String : null).id,
+      glassStrength: GlassStrength.byId(j['glassStrength'] is String ? j['glassStrength'] as String : null).id,
+    );
+  }
+}
+
 class HubSnapshot {
   final String pcName;
   final String appName;
@@ -1403,6 +1450,9 @@ class HubSnapshot {
   final List<PcDownloadItem> downloads;
   final RelayStatusInfo relayStatus;
 
+  /// Null when the PC is too old to send its appearance.
+  final PcAppearance? appearance;
+
   const HubSnapshot({
     this.pcName = 'Windows PC',
     this.appName = 'Bubob',
@@ -1442,6 +1492,7 @@ class HubSnapshot {
     this.prayer,
     this.downloads = const [],
     this.relayStatus = const RelayStatusInfo(),
+    this.appearance,
   });
 
   /// Keep awake is on (indefinitely, or until a time that has not passed yet).
@@ -1482,6 +1533,7 @@ class HubSnapshot {
     Object? prayer = _unset,
     List<PcDownloadItem>? downloads,
     RelayStatusInfo? relayStatus,
+    PcAppearance? appearance,
   }) =>
       HubSnapshot(
         pcName: pcName,
@@ -1522,6 +1574,7 @@ class HubSnapshot {
         prayer: identical(prayer, _unset) ? this.prayer : prayer as PrayerTimesState?,
         downloads: downloads ?? this.downloads,
         relayStatus: relayStatus ?? this.relayStatus,
+        appearance: appearance ?? this.appearance,
       );
 
   factory HubSnapshot.fromJson(Map<String, dynamic> j) {
@@ -1618,6 +1671,7 @@ class HubSnapshot {
       relayStatus: j['relayStatus'] is Map
           ? RelayStatusInfo.fromJson(Map<String, dynamic>.from(j['relayStatus'] as Map))
           : const RelayStatusInfo(),
+      appearance: PcAppearance.tryParse(j['appearance']),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/theme.dart';
+import 'backdrop.dart';
 import 'buttons.dart';
 
 /// Large-title page header: optional back button / leading, a Fraunces title and actions.
@@ -75,7 +76,8 @@ class BubobPage extends StatelessWidget {
   final Future<void> Function()? onRefresh;
   final bool showBack;
 
-  /// Extra space at the bottom (the floating dock sits above tab content).
+  /// Space at the bottom, on top of the bottom inset (system bar, or the
+  /// floating glass dock that tab content scrolls under).
   final double bottomPadding;
   final ScrollController? controller;
 
@@ -97,7 +99,7 @@ class BubobPage extends StatelessWidget {
     final list = ListView(
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      padding: EdgeInsets.only(bottom: bottomPadding),
+      padding: EdgeInsets.only(bottom: bottomPadding + MediaQuery.paddingOf(context).bottom),
       children: [
         PageHeader(title: title, subtitle: subtitle, leading: leading, actions: actions, showBack: showBack),
         Padding(
@@ -108,15 +110,16 @@ class BubobPage extends StatelessWidget {
     );
     if (onRefresh == null) return list;
     return RefreshIndicator(
-      color: NexoColors.accent,
-      backgroundColor: NexoColors.surface,
+      color: BubobTheme.of(context).accent,
+      backgroundColor: NexoColors.surfaceRaised,
       onRefresh: onRefresh!,
       child: list,
     );
   }
 }
 
-/// A full-screen pushed page (from More, Settings...) with its own Scaffold.
+/// A full-screen pushed page (from More, Settings...) with its own Scaffold
+/// over the theme's blob backdrop.
 class BubobScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -139,26 +142,28 @@ class BubobScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: body == null
-            ? BubobPage(
-                title: title,
-                subtitle: subtitle,
-                actions: actions,
-                showBack: true,
-                onRefresh: onRefresh,
-                bottomPadding: BubobSpace.xxl + MediaQuery.of(context).padding.bottom,
-                children: children,
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PageHeader(title: title, subtitle: subtitle, actions: actions, showBack: true),
-                  Expanded(child: body!),
-                ],
-              ),
+    return BubobBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          bottom: false,
+          child: body == null
+              ? BubobPage(
+                  title: title,
+                  subtitle: subtitle,
+                  actions: actions,
+                  showBack: true,
+                  onRefresh: onRefresh,
+                  children: children,
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageHeader(title: title, subtitle: subtitle, actions: actions, showBack: true),
+                    Expanded(child: body!),
+                  ],
+                ),
+        ),
       ),
     );
   }

@@ -33,7 +33,9 @@ class BubobIntro extends StatefulWidget {
 
 class _BubobIntroState extends State<BubobIntro>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_onTick);
+  // Created in initState (not lazily): a lazy ticker first touched in dispose()
+  // would look up TickerMode on a deactivated element and assert.
+  late final Ticker _ticker;
   final ValueNotifier<double> _t = ValueNotifier<double>(0);
   Duration _lastTick = Duration.zero;
   double _clockMs = 0;
@@ -43,6 +45,7 @@ class _BubobIntroState extends State<BubobIntro>
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_onTick);
     // Many budget phones switch system animations off in battery saver; the intro
     // still plays (it is short, calm and tap-to-skip) instead of jumping to the end.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -112,7 +115,7 @@ class _BubobIntroState extends State<BubobIntro>
                         child: RepaintBoundary(
                           child: CustomPaint(
                               painter:
-                                  _IntroPainter(frame: introFrame(t), unit: u)),
+                                  _IntroPainter(frame: introFrame(t), unit: u, accent: BubobTheme.of(context).accent)),
                         ),
                       ),
                       Positioned(
@@ -186,7 +189,10 @@ class _IntroPainter extends CustomPainter {
   final IntroFrame frame;
   final double unit;
 
-  _IntroPainter({required this.frame, required this.unit});
+  /// The active theme's accent: dot, glow and ring.
+  final Color accent;
+
+  _IntroPainter({required this.frame, required this.unit, required this.accent});
 
   static const Color _eye = Color(0xFFF5F5F4);
 
@@ -201,7 +207,7 @@ class _IntroPainter extends CustomPainter {
     final dotD = 22 * u;
 
     final shapeColor =
-        Color.lerp(NexoColors.accent, NexoColors.notch, f.blackness)!;
+        Color.lerp(accent, NexoColors.notch, f.blackness)!;
 
     // Warm glow under the shape while it is still a dot / turning black.
     if (f.glow > 0.01) {
@@ -216,8 +222,8 @@ class _IntroPainter extends CustomPainter {
         glowRect,
         Paint()
           ..shader = RadialGradient(colors: [
-            NexoColors.accent.withValues(alpha: 0.32 * f.glow),
-            NexoColors.accent.withValues(alpha: 0),
+            accent.withValues(alpha: 0.32 * f.glow),
+            accent.withValues(alpha: 0),
           ]).createShader(glowRect),
       );
     }
@@ -236,7 +242,7 @@ class _IntroPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.6 * u
-          ..color = NexoColors.accent.withValues(alpha: 0.55 * (1 - f.ring)),
+          ..color = accent.withValues(alpha: 0.55 * (1 - f.ring)),
       );
     }
 

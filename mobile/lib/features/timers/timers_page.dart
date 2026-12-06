@@ -158,7 +158,7 @@ class _TimerRow extends StatelessWidget {
             padding: const EdgeInsets.only(right: BubobSpace.s),
             child: BubobProgressBar(
               value: timer.progressAt(now),
-              color: timer.paused ? NexoColors.textMuted : NexoColors.accent,
+              color: timer.paused ? NexoColors.textMuted : BubobTheme.of(context).accent,
               height: 3,
             ),
           ),
@@ -244,7 +244,7 @@ class _KeepAwakeSection extends StatelessWidget {
           children: [
             BubobRow(
               icon: Icons.coffee_outlined,
-              iconColor: summary == 'Off' ? null : NexoColors.accent,
+              iconColor: summary == 'Off' ? null : BubobTheme.of(context).accent,
               title: summary == 'Off' ? 'Your PC can sleep' : 'Your PC stays awake',
               subtitle: summary,
               chevron: true,
@@ -299,7 +299,7 @@ class _PrayerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final passed = at < DateTime.now().millisecondsSinceEpoch;
     final color = isNext
-        ? NexoColors.accent
+        ? BubobTheme.of(context).accent
         : passed
             ? NexoColors.textMuted
             : NexoColors.textPrimary;

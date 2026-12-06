@@ -57,7 +57,7 @@ class _KeepAwakeBody extends StatelessWidget {
           children: [
             BubobRow(
               icon: Icons.coffee_outlined,
-              iconColor: on ? NexoColors.accent : null,
+              iconColor: on ? BubobTheme.of(context).accent : null,
               title: keepAwakeSummary(until, DateTime.now()),
               subtitle: on ? 'Tap a choice to change it' : 'Pick how long',
             ),

@@ -37,7 +37,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
       decoration: BoxDecoration(
         color: NexoColors.notch,
         borderRadius: BorderRadius.circular(BubobRadii.l + 4),
-        border: Border.all(color: NexoColors.accentBorder),
+        border: Border.all(color: BubobTheme.of(context).accentBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

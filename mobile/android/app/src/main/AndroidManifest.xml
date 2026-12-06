@@ -32,6 +32,19 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Bubob home-screen widget. The launcher must be able to send APPWIDGET_UPDATE,
+             so the receiver is exported (as Android's AppWidget docs require). -->
+        <receiver
+            android:name=".BubobWidgetProvider"
+            android:exported="true"
+            android:label="@string/bubob_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bubob_widget_info" />
+        </receiver>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

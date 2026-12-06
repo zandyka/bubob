@@ -81,7 +81,8 @@ class NowPlayingStrip extends StatelessWidget {
           const SizedBox(height: BubobSpace.m),
           Row(
             children: [
-              Text(formatClock(media.positionSec), style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textMuted)),
+              Text(formatClock(media.positionSec),
+                  style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textMuted)),
               const SizedBox(width: BubobSpace.s),
               Expanded(
                 child: ClipRRect(
@@ -90,12 +91,15 @@ class NowPlayingStrip extends StatelessWidget {
                     minHeight: 3,
                     value: pct,
                     backgroundColor: NexoColors.border,
-                    valueColor: AlwaysStoppedAnimation(media.isPlaying ? NexoColors.textPrimary : NexoColors.textMuted),
+                    valueColor: AlwaysStoppedAnimation(
+                      media.isPlaying ? BubobTheme.of(context).accent : NexoColors.textMuted,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: BubobSpace.s),
-              Text(formatClock(media.durationSec), style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textMuted)),
+              Text(formatClock(media.durationSec),
+                  style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.textMuted)),
             ],
           ),
         ],
@@ -165,11 +169,7 @@ class _AlbumArtState extends State<_AlbumArt> {
     return Container(
       width: 52,
       height: 52,
-      decoration: BoxDecoration(
-        color: NexoColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(BubobRadii.s),
-        border: Border.all(color: NexoColors.border),
-      ),
+      decoration: BubobTheme.of(context).glassBox(radius: BubobRadii.s, strong: true),
       child: const Icon(Icons.music_note_rounded, size: 22, color: NexoColors.textMuted),
     );
   }
@@ -185,6 +185,7 @@ class _Key extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = BubobTheme.of(context);
     return Tooltip(
       message: label,
       child: Semantics(
@@ -192,8 +193,8 @@ class _Key extends StatelessWidget {
         label: label,
         excludeSemantics: true,
         child: Material(
-          color: primary ? NexoColors.textPrimary : NexoColors.fill,
-          shape: const StadiumBorder(),
+          color: primary ? NexoColors.textPrimary : t.glassFillStrong,
+          shape: StadiumBorder(side: primary ? BorderSide.none : BorderSide(color: t.glassBorder)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {

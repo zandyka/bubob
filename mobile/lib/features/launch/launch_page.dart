@@ -136,11 +136,11 @@ class _LaunchPageState extends State<LaunchPage> {
                       width: w,
                       child: BubobCard(
                         padding: const EdgeInsets.symmetric(horizontal: BubobSpace.m, vertical: BubobSpace.m),
-                        borderColor: sc.id == 'antigravity' ? NexoColors.accentBorder : null,
+                        borderColor: sc.id == 'antigravity' ? BubobTheme.of(context).accentBorder : null,
                         onTap: () => _runShortcut(sc),
                         child: Row(
                           children: [
-                            RowIcon(_iconFor(sc.icon), color: sc.id == 'antigravity' ? NexoColors.accent : null),
+                            RowIcon(_iconFor(sc.icon), color: sc.id == 'antigravity' ? BubobTheme.of(context).accent : null),
                             const SizedBox(width: BubobSpace.m),
                             Expanded(
                               child: Text(

@@ -21,6 +21,7 @@ import '../agents/approval_card.dart';
 import '../screen/remote_screen_page.dart';
 import '../timers/timers_page.dart';
 import 'pulse_sheets.dart';
+import 'pulse_work_cards.dart';
 
 /// Pulse: Bubob's face, what the PC is up to, agents waiting on you and PC health.
 class PulseTab extends StatelessWidget {
@@ -47,6 +48,8 @@ class PulseTab extends StatelessWidget {
               _PulseHero(),
               _ApprovalsSection(),
               _PrayerCard(),
+              PulseMonevCard(),
+              PulseBriefCard(),
               _AgentsSection(),
               _NowPlayingSection(),
               _CodingSection(),
@@ -160,7 +163,7 @@ class _PulseHeroState extends State<_PulseHero> {
             children: [
               Text(
                 formatDurationShort(h.coding.todaySeconds),
-                style: NexoText.display(44, color: h.coding.isCodingNow ? NexoColors.accent : NexoColors.textPrimary),
+                style: NexoText.display(44, color: h.coding.isCodingNow ? BubobTheme.of(context).accent : NexoColors.textPrimary),
               ),
               const SizedBox(width: BubobSpace.s),
               const Flexible(
@@ -195,7 +198,7 @@ class _PulseHeroState extends State<_PulseHero> {
                   icon: Icons.timer_outlined,
                   text: formatClock(h.pomo.remainingSec),
                   semantics: h.pomo.running ? 'Focus timer running. Pause' : 'Focus timer. Start',
-                  tone: h.pomo.running ? NexoColors.accent : null,
+                  tone: h.pomo.running ? BubobTheme.of(context).accent : null,
                   onTap: () => runGuarded(context, () => ctrl.pomodoroAction('toggle')),
                 ),
               ],
@@ -383,7 +386,7 @@ class _AgentsSection extends StatelessWidget {
             if (vibe != null)
               BubobRow(
                 icon: Icons.auto_awesome_rounded,
-                iconColor: vibe.status == 'working' ? NexoColors.accent : null,
+                iconColor: vibe.status == 'working' ? BubobTheme.of(context).accent : null,
                 title: vibe.focus.isNotEmpty ? vibe.focus : '${vibe.ideLabel} is active',
                 subtitle: [
                   if (vibe.project.isNotEmpty) vibe.project,
@@ -397,7 +400,7 @@ class _AgentsSection extends StatelessWidget {
             for (final a in agents.take(3))
               BubobRow(
                 icon: Icons.smart_toy_outlined,
-                iconColor: a.status == 'working' ? NexoColors.accent : null,
+                iconColor: a.status == 'working' ? BubobTheme.of(context).accent : null,
                 title: a.project.isEmpty ? a.label : '${a.label} · ${a.project}',
                 subtitle: a.latestSummary.isEmpty ? a.status : a.latestSummary,
                 subtitleLines: 1,
@@ -407,7 +410,7 @@ class _AgentsSection extends StatelessWidget {
             if (latest != null)
               BubobRow(
                 icon: latest.isRunning ? Icons.play_circle_outline_rounded : Icons.check_circle_outline_rounded,
-                iconColor: latest.isRunning ? NexoColors.accent : null,
+                iconColor: latest.isRunning ? BubobTheme.of(context).accent : null,
                 title: latest.isRunning
                     ? '${agentCliLabel(latest.cli)} is working on your request'
                     : 'Last request: ${latest.status}',
@@ -487,7 +490,7 @@ class _CodingSection extends StatelessWidget {
     final quotaColor = q.remainingPercent <= 20
         ? NexoColors.danger
         : q.remainingPercent <= 45
-            ? NexoColors.accent
+            ? BubobTheme.of(context).accent
             : NexoColors.textPrimary;
 
     return Column(
@@ -510,7 +513,7 @@ class _CodingSection extends StatelessWidget {
                           : coding.activeProject != null
                               ? '${coding.activeApp} · ${coding.activeProject}'
                               : coding.activeApp,
-                      tone: coding.isCodingNow ? NexoColors.accent : null,
+                      tone: coding.isCodingNow ? BubobTheme.of(context).accent : null,
                       size: 26,
                     ),
                   ),
@@ -664,7 +667,7 @@ class _PomodoroSection extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: BubobSpace.m),
-              BubobProgressBar(value: progress, color: pomo.running ? NexoColors.accent : NexoColors.textMuted),
+              BubobProgressBar(value: progress, color: pomo.running ? BubobTheme.of(context).accent : NexoColors.textMuted),
             ],
           ),
         ),

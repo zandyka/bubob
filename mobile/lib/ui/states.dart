@@ -92,9 +92,10 @@ class NoticeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = BubobTheme.of(context);
     final (Color fg, Color bg, Color border) = switch (tone) {
-      NoticeTone.info => (NexoColors.textSecondary, NexoColors.surface, NexoColors.border),
-      NoticeTone.warning => (NexoColors.accent, NexoColors.accentMuted, NexoColors.accentBorder),
+      NoticeTone.info => (NexoColors.textSecondary, t.glassFill, t.glassBorder),
+      NoticeTone.warning => (t.accent, t.accentMuted, t.accentBorder),
       NoticeTone.danger => (NexoColors.danger, NexoColors.dangerMuted, NexoColors.dangerBorder),
       NoticeTone.success => (NexoColors.success, NexoColors.successMuted, NexoColors.border),
     };
@@ -137,19 +138,19 @@ class NoticeBanner extends StatelessWidget {
   }
 }
 
-/// Small coloured status dot.
+/// Small coloured status dot (the theme's accent unless [color] is given).
 class LiveDot extends StatelessWidget {
-  final Color color;
+  final Color? color;
   final double size;
 
-  const LiveDot({super.key, this.color = NexoColors.accent, this.size = 7});
+  const LiveDot({super.key, this.color, this.size = 7});
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: color ?? BubobTheme.of(context).accent, shape: BoxShape.circle),
     );
   }
 }
@@ -202,7 +203,7 @@ class SkeletonBlock extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(color: NexoColors.surfaceRaised, borderRadius: BorderRadius.circular(radius)),
+      decoration: BoxDecoration(color: BubobTheme.of(context).glassFillStrong, borderRadius: BorderRadius.circular(radius)),
     );
   }
 }

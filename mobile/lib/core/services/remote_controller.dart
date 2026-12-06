@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../models/hub_models.dart';
+import '../relay/relay_box.dart';
 import '../relay/relay_crypto.dart';
 import '../relay/relay_link.dart';
 import 'phone_mic_service.dart';
@@ -116,6 +117,62 @@ class RemoteController extends ChangeNotifier {
   Timer? _directProbeTimer;
   int _connectGen = 0;
   bool _foreground = true;
+
+  // "PC last seen" (relay box), read while the PC can't be reached.
+  PcLastSeen? _pcLastSeen;
+  DateTime? _offlineSince;
+  DateTime? _lastBoxFetch;
+  Timer? _lastSeenTimer;
+  bool _boxFetching = false;
+
+  /// How long the phone tries (direct and relay hello) before asking the relay box.
+  static const lastSeenGrace = Duration(seconds: 20);
+
+  /// What the PC last wrote in its relay box, while it can't be reached. Null when
+  /// connected, without a relay, or before the first read.
+  PcLastSeen? get pcLastSeen => _pcLastSeen;
+
+  @override
+  void notifyListeners() {
+    _syncLastSeenWatch();
+    super.notifyListeners();
+  }
+
+  /// Runs a cheap 10 s check only while offline with a relay; reads the box at most once a minute.
+  void _syncLastSeenWatch() {
+    if (_disposed) return;
+    if (_connected || _profile?.relay == null) {
+      _offlineSince = null;
+      _lastBoxFetch = null;
+      _lastSeenTimer?.cancel();
+      _lastSeenTimer = null;
+      _pcLastSeen = null;
+      return;
+    }
+    _offlineSince ??= DateTime.now();
+    _lastSeenTimer ??= Timer.periodic(const Duration(seconds: 10), (_) => unawaited(_maybeFetchPcBox()));
+  }
+
+  Future<void> _maybeFetchPcBox() async {
+    final relay = _profile?.relay;
+    if (_disposed || relay == null || _connected || !_foreground || _boxFetching) return;
+    final now = DateTime.now();
+    final since = _offlineSince;
+    if (since == null || now.difference(since) < lastSeenGrace) return;
+    final last = _lastBoxFetch;
+    if (last != null && now.difference(last) < const Duration(minutes: 1)) return;
+    _boxFetching = true;
+    _lastBoxFetch = now;
+    try {
+      final seen = await fetchPcLastSeen(relay);
+      if (seen != null && !_connected && !_disposed && identical(_profile?.relay, relay)) {
+        _pcLastSeen = seen;
+        notifyListeners();
+      }
+    } finally {
+      _boxFetching = false;
+    }
+  }
 
   void _scheduleWsNotify() {
     if (_disposed || _wsNotifyTimer != null) return;
@@ -724,6 +781,10 @@ class RemoteController extends ChangeNotifier {
           break;
         case 'agent_feed':
           _snapshot = _snapshot.copyWith(agentFeed: AgentFeed.fromJson(d));
+          break;
+        case 'appearance':
+          _snapshot = _snapshot.copyWith(appearance: PcAppearance.tryParse(d));
+          urgent = true;
           break;
         case 'screen_state':
           _screenActive = (d['active'] as bool?) ?? false;
@@ -2011,6 +2072,8 @@ class RemoteController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _lastSeenTimer?.cancel();
+    _lastSeenTimer = null;
     unawaited(_micService.stopStreaming());
     unawaited(_micService.stopMeetingRecording());
     unawaited(_micService.stopScreenshotWatcher());

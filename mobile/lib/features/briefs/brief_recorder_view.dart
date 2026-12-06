@@ -7,12 +7,16 @@ import '../../app/theme.dart';
 import '../../core/models/hub_models.dart';
 import '../../core/services/remote_controller.dart';
 import '../../ui/haptics.dart';
+import '../../ui/inner_back.dart';
 import '../../ui/sheets.dart';
 import '../../ui/toast.dart';
 
 /// Office Brief / Meeting Recorder + Synced Transcript Notepad + Auto Summary & Action Plan.
 class BriefRecorderView extends StatefulWidget {
-  const BriefRecorderView({super.key});
+  /// Opens this brief's detail first (from the Pulse brief card).
+  final String? initialNoteId;
+
+  const BriefRecorderView({super.key, this.initialNoteId});
 
   @override
   State<BriefRecorderView> createState() => _BriefRecorderViewState();
@@ -33,6 +37,19 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
   final _editTranscriptCtrl = TextEditingController();
   final _addTaskCtrl = TextEditingController();
   bool _busyDetail = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.initialNoteId;
+    if (id != null) {
+      final note = context.read<RemoteController>().snapshot.meetings.where((m) => m.id == id).firstOrNull;
+      if (note != null) {
+        _selectedId = note.id;
+        _editTranscriptCtrl.text = note.transcript;
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -168,13 +185,21 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
     final ctrl = context.read<RemoteController>();
     final meetings = ctrl.snapshot.meetings;
 
+    MeetingNote? selected;
     if (_selectedId != null) {
-      final match = meetings.where((m) => m.id == _selectedId).firstOrNull;
-      if (match != null) {
-        return _buildDetailView(context, ctrl, match);
-      }
-      _selectedId = null;
+      selected = meetings.where((m) => m.id == _selectedId).firstOrNull;
+      if (selected == null) _selectedId = null;
     }
+    // Android back closes a brief's detail before leaving the page.
+    return InnerBackHandler(
+      enabled: selected != null,
+      onBack: () => setState(() => _selectedId = null),
+      child: selected != null ? _buildDetailView(context, ctrl, selected) : _buildList(context, ctrl, meetings),
+    );
+  }
+
+  Widget _buildList(BuildContext context, RemoteController ctrl, List<MeetingNote> meetings) {
+    final t = BubobTheme.of(context);
 
     final isRecording = _liveSpeechMode ? _liveRunning : ctrl.meetingRecording;
 
@@ -184,7 +209,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
         // Recorder Card
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: bubobGlassBox(
+          decoration: t.glassBox(
             radius: 16,
             borderColor: isRecording ? NexoColors.dangerBorder : NexoColors.border,
           ),
@@ -223,7 +248,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: NexoColors.border),
                       ),
-                      child: Text(_locale, style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.accent)),
+                      child: Text(_locale, style: NexoText.mono.copyWith(fontSize: 10, color: t.accent)),
                     ),
                   ),
                 ],
@@ -262,7 +287,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                   hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 12),
                   isDense: true,
                   filled: true,
-                  fillColor: NexoColors.bg,
+                  fillColor: BubobTheme.of(context).glassFill,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(9),
@@ -344,7 +369,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                       : 'Catatan tambahan opsional saat merekam audio...',
                   hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 11.5),
                   filled: true,
-                  fillColor: NexoColors.bg,
+                  fillColor: BubobTheme.of(context).glassFill,
                   contentPadding: const EdgeInsets.all(10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(9),
@@ -384,13 +409,13 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: NexoColors.accentMuted,
+                  color: t.accentMuted,
                   borderRadius: BorderRadius.circular(5),
-                  border: Border.all(color: NexoColors.accentBorder),
+                  border: Border.all(color: t.accentBorder),
                 ),
                 child: Text(
                   'Memori ${ctrl.snapshot.memoryStats.totalDocs}',
-                  style: NexoText.mono.copyWith(fontSize: 9.5, color: NexoColors.accent),
+                  style: NexoText.mono.copyWith(fontSize: 9.5, color: t.accent),
                 ),
               ),
             ],
@@ -419,7 +444,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
               child: Container(
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
-                decoration: bubobGlassBox(radius: 12),
+                decoration: t.glassBox(radius: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -430,7 +455,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                           height: 6,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: m.status == 'processing' ? NexoColors.accent : NexoColors.success,
+                            color: m.status == 'processing' ? t.accent : NexoColors.success,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -472,6 +497,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
   }
 
   Widget _buildDetailView(BuildContext context, RemoteController ctrl, MeetingNote note) {
+    final t = BubobTheme.of(context);
     final done = note.actionPlan.where((a) => a.done).length;
 
     return ListView(
@@ -565,7 +591,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
           if (note.summary.isNotEmpty)
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: bubobGlassBox(radius: 14),
+              decoration: t.glassBox(radius: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -589,14 +615,14 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                     (mem) => Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: NexoColors.accentMuted,
+                        color: t.accentMuted,
                         borderRadius: BorderRadius.circular(7),
-                        border: Border.all(color: NexoColors.accentBorder),
+                        border: Border.all(color: t.accentBorder),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.psychology_outlined, size: 13, color: NexoColors.accent),
+                          Icon(Icons.psychology_outlined, size: 13, color: t.accent),
                           const SizedBox(width: 4),
                           Text(
                             mem.title,
@@ -614,7 +640,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: bubobGlassBox(radius: 14),
+              decoration: t.glassBox(radius: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -626,7 +652,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('·  ', style: TextStyle(color: NexoColors.accent, fontWeight: FontWeight.w600)),
+                          Text('·  ', style: TextStyle(color: t.accent, fontWeight: FontWeight.w600)),
                           Expanded(
                             child: Text(p, style: const TextStyle(color: NexoColors.textSecondary, fontSize: 12, height: 1.4)),
                           ),
@@ -642,7 +668,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(14),
-            decoration: bubobGlassBox(radius: 14),
+            decoration: t.glassBox(radius: 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -664,12 +690,12 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                             height: 18,
                             margin: const EdgeInsets.only(top: 1),
                             decoration: BoxDecoration(
-                              color: act.done ? NexoColors.accent : Colors.transparent,
+                              color: act.done ? t.accent : Colors.transparent,
                               borderRadius: BorderRadius.circular(5),
-                              border: Border.all(color: act.done ? NexoColors.accent : NexoColors.border),
+                              border: Border.all(color: act.done ? t.accent : NexoColors.border),
                             ),
                             child: act.done
-                                ? const Icon(Icons.check_rounded, size: 13, color: NexoColors.bg)
+                                ? Icon(Icons.check_rounded, size: 13, color: t.onAccent)
                                 : null,
                           ),
                           const SizedBox(width: 10),
@@ -701,7 +727,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                           hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 12),
                           isDense: true,
                           filled: true,
-                          fillColor: NexoColors.bg,
+                          fillColor: BubobTheme.of(context).glassFill,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
@@ -738,7 +764,7 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
           // Editable Synced Transcript Notepad
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: bubobGlassBox(radius: 14),
+            decoration: t.glassBox(radius: 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -747,7 +773,11 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                   maxLines: 12,
                   style: NexoText.mono.copyWith(fontSize: 12, height: 1.5),
                   decoration: const InputDecoration(
+                    // Bare text inside the glass card: opt out of the themed field fill/borders.
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     hintText: 'Transkrip percakapan...',
                     hintStyle: TextStyle(color: NexoColors.textMuted),
                   ),
@@ -838,7 +868,7 @@ class _ModePill extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? NexoColors.surfaceRaised : NexoColors.bg,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: selected ? NexoColors.accentBorder : NexoColors.border),
+          border: Border.all(color: selected ? BubobTheme.of(context).accentBorder : NexoColors.border),
         ),
         child: Text(
           label,

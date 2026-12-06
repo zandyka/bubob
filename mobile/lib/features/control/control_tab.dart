@@ -191,7 +191,7 @@ class _QuickTile extends StatelessWidget {
         ? NexoColors.dangerMuted
         : active
             ? NexoColors.textPrimary
-            : NexoColors.surface;
+            : BubobTheme.of(context).glassFill;
     return Semantics(
       button: true,
       toggled: active ? true : null,
@@ -300,7 +300,7 @@ class _SoundSection extends StatelessWidget {
                   key: ValueKey(app.pid),
                   title: app.displayName,
                   value: app.volume.toDouble(),
-                  activeColor: NexoColors.accent,
+                  activeColor: BubobTheme.of(context).accent,
                   onChanged: (v) => ctrl.setAppVolumeWs(app.pid, volume: v.round()),
                   trailing: BubobIconButton(
                     icon: app.muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
@@ -327,7 +327,7 @@ class _SoundSection extends StatelessWidget {
           for (final dev in outputs)
             BubobRow(
               icon: dev.id == current.id ? Icons.check_circle_rounded : Icons.speaker_outlined,
-              iconColor: dev.id == current.id ? NexoColors.accent : null,
+              iconColor: dev.id == current.id ? BubobTheme.of(context).accent : null,
               title: dev.name,
               onTap: () {
                 Navigator.pop(sheetCtx);
@@ -461,10 +461,10 @@ class _PowerSection extends StatelessWidget {
         const SectionHeader('Power timer'),
         if (timer.active)
           BubobCard(
-            borderColor: NexoColors.accentBorder,
+            borderColor: BubobTheme.of(context).accentBorder,
             child: Row(
               children: [
-                const Icon(Icons.timer_outlined, color: NexoColors.accent),
+                Icon(Icons.timer_outlined, color: BubobTheme.of(context).accent),
                 const SizedBox(width: BubobSpace.m),
                 Expanded(
                   child: Text(

@@ -137,10 +137,10 @@ class _MoreTile extends StatelessWidget {
       label: '${item.title}. ${item.subtitle}',
       excludeSemantics: true,
       child: Material(
-        color: NexoColors.surface,
+        color: BubobTheme.of(context).glassFill,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(BubobRadii.l),
-          side: BorderSide(color: item.badge ? NexoColors.accentBorder : NexoColors.border),
+          side: BorderSide(color: item.badge ? BubobTheme.of(context).accentBorder : BubobTheme.of(context).glassBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -161,14 +161,14 @@ class _MoreTile extends StatelessWidget {
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(color: NexoColors.fill, borderRadius: BorderRadius.circular(12)),
-                        child: Icon(item.icon, size: 20, color: item.badge ? NexoColors.accent : NexoColors.textPrimary),
+                        child: Icon(item.icon, size: 20, color: item.badge ? BubobTheme.of(context).accent : NexoColors.textPrimary),
                       ),
                       const Spacer(),
                       if (item.badge)
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(color: NexoColors.accent, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: BubobTheme.of(context).accent, shape: BoxShape.circle),
                         ),
                     ],
                   ),

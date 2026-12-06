@@ -12,12 +12,12 @@ import '../../ui/segmented.dart';
 import '../../ui/sheets.dart';
 import '../../ui/states.dart';
 import '../../ui/toast.dart';
-import '../briefs/brief_recorder_view.dart';
 import '../screen/remote_screen_page.dart';
 
-enum _DeckMode { trackpad, keyboard, mic, brief, screen }
+enum _DeckMode { trackpad, keyboard, mic, screen }
 
-/// Deck: trackpad, full keyboard, live phone mic, brief recorder and the live screen.
+/// Deck: trackpad, full keyboard, live phone mic and the live screen.
+/// (Briefs moved to Pulse and More.)
 /// Pad mode stays 100% non-scrollable so dragging never scrolls a parent view.
 class DeckTab extends StatefulWidget {
   const DeckTab({super.key});
@@ -29,7 +29,6 @@ class DeckTab extends StatefulWidget {
 /// What the Deck needs from the controller (anything else never rebuilds it).
 typedef _DeckState = ({
   bool liveTalk,
-  bool recording,
   bool viaRelay,
   bool connected,
   double gain,
@@ -240,7 +239,6 @@ class _DeckTabState extends State<DeckTab> {
     final st = context.select<RemoteController, _DeckState>(
       (c) => (
         liveTalk: c.liveTalkActive,
-        recording: c.meetingRecording,
         viaRelay: c.viaRelay,
         connected: c.isConnected,
         gain: c.voiceGain,
@@ -269,7 +267,6 @@ class _DeckTabState extends State<DeckTab> {
                 icon: st.liveTalk ? Icons.mic_rounded : Icons.mic_none_rounded,
                 live: st.liveTalk,
               ),
-              SegmentOption(_DeckMode.brief, 'Brief', icon: Icons.assignment_outlined, live: st.recording),
               const SegmentOption(_DeckMode.screen, 'Screen', icon: Icons.cast_rounded),
             ],
           ),
@@ -282,7 +279,6 @@ class _DeckTabState extends State<DeckTab> {
               _DeckMode.trackpad => _buildTrackpadView(context, ctrl),
               _DeckMode.keyboard => _buildKeyboardView(context, ctrl),
               _DeckMode.mic => _buildMicTalkView(context, ctrl, st),
-              _DeckMode.brief => const BriefRecorderView(),
               _DeckMode.screen => _buildScreenView(context, ctrl, st),
             },
           ),
@@ -357,7 +353,7 @@ class _DeckTabState extends State<DeckTab> {
                       color: _touchActive ? NexoColors.surfaceRaised : NexoColors.surfaceGlass,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: _touchActive ? NexoColors.accentBorder : NexoColors.border,
+                        color: _touchActive ? BubobTheme.of(context).accentBorder : NexoColors.border,
                       ),
                     ),
                     child: ClipRRect(
@@ -391,7 +387,7 @@ class _DeckTabState extends State<DeckTab> {
                     ctrl.scrollMouse((-d.delta.dy * 12).round());
                   },
                   child: Container(
-                    decoration: bubobGlassBox(radius: 14),
+                    decoration: BubobTheme.of(context).glassBox(radius: 14),
                     child: CustomPaint(
                       painter: _ScrollTicksPainter(),
                       child: const Column(
@@ -465,7 +461,7 @@ class _DeckTabState extends State<DeckTab> {
         // Direct Text Input + Live Keystroke Switch
         Container(
           padding: const EdgeInsets.all(10),
-          decoration: bubobGlassBox(radius: 14),
+          decoration: BubobTheme.of(context).glassBox(radius: 14),
           child: Column(
             children: [
               Row(
@@ -487,7 +483,7 @@ class _DeckTabState extends State<DeckTab> {
                         hintText: _liveType ? 'Live typing to Windows...' : 'Compose text then Send...',
                         hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 12.5),
                         filled: true,
-                        fillColor: NexoColors.bg,
+                        fillColor: BubobTheme.of(context).glassFill,
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                         border: OutlineInputBorder(
@@ -500,7 +496,7 @@ class _DeckTabState extends State<DeckTab> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(9),
-                          borderSide: const BorderSide(color: NexoColors.accent),
+                          borderSide: BorderSide(color: BubobTheme.of(context).accent),
                         ),
                       ),
                     ),
@@ -540,9 +536,9 @@ class _DeckTabState extends State<DeckTab> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: _liveType ? NexoColors.accentMuted : NexoColors.surfaceRaised,
+                        color: _liveType ? BubobTheme.of(context).accentMuted : NexoColors.surfaceRaised,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: _liveType ? NexoColors.accentBorder : NexoColors.border),
+                        border: Border.all(color: _liveType ? BubobTheme.of(context).accentBorder : NexoColors.border),
                       ),
                       child: Text(
                         _liveType ? 'Live keystrokes on' : 'Batch send mode',
@@ -555,7 +551,7 @@ class _DeckTabState extends State<DeckTab> {
                     onTap: () => setState(() => _showFnPad = !_showFnPad),
                     child: Text(
                       _showFnPad ? 'Hide F1-F12' : 'Show F1-F12',
-                      style: NexoText.mono.copyWith(fontSize: 11, color: NexoColors.accent),
+                      style: NexoText.mono.copyWith(fontSize: 11, color: BubobTheme.of(context).accent),
                     ),
                   ),
                 ],
@@ -619,7 +615,7 @@ class _DeckTabState extends State<DeckTab> {
         // Compact Built-in Soft QWERTY Pad (works even when Android keyboard is closed!)
         Container(
           padding: const EdgeInsets.all(6),
-          decoration: bubobGlassBox(radius: 14),
+          decoration: BubobTheme.of(context).glassBox(radius: 14),
           child: Column(
             children: [
               Row(
@@ -767,7 +763,7 @@ class _DeckTabState extends State<DeckTab> {
         // Live Voice Intercom Card (Stream Phone Mic -> Windows Speakers / Virtual Mic!)
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: bubobGlassBox(
+          decoration: BubobTheme.of(context).glassBox(
             radius: 16,
             borderColor: isLive ? NexoColors.dangerBorder : NexoColors.border,
           ),
@@ -803,7 +799,7 @@ class _DeckTabState extends State<DeckTab> {
                         height: 26,
                         child: Switch(
                           value: _handsFree,
-                          activeThumbColor: NexoColors.accent,
+                          activeThumbColor: BubobTheme.of(context).accent,
                           onChanged: (v) async {
                             setState(() => _handsFree = v);
                             if (!v && st.liveTalk) {
@@ -913,7 +909,7 @@ class _DeckTabState extends State<DeckTab> {
                       minHeight: 5,
                       value: isLive ? level.clamp(0.05, 1.0) : 0,
                       backgroundColor: NexoColors.surfaceRaised,
-                      valueColor: AlwaysStoppedAnimation(isLive ? NexoColors.danger : NexoColors.accent),
+                      valueColor: AlwaysStoppedAnimation(isLive ? NexoColors.danger : BubobTheme.of(context).accent),
                     ),
                   ),
                 ),
@@ -930,7 +926,7 @@ class _DeckTabState extends State<DeckTab> {
                       value: st.gain,
                       min: 0.4,
                       max: 2.5,
-                      activeColor: NexoColors.accent,
+                      activeColor: BubobTheme.of(context).accent,
                       inactiveColor: NexoColors.border,
                       onChanged: (v) => ctrl.setVoiceGain(v),
                     ),
@@ -956,7 +952,7 @@ class _DeckTabState extends State<DeckTab> {
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           filled: true,
-                          fillColor: NexoColors.bg,
+                          fillColor: BubobTheme.of(context).glassFill,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: const BorderSide(color: NexoColors.border),
@@ -985,7 +981,7 @@ class _DeckTabState extends State<DeckTab> {
         // Voice-to-Desktop Actions (Speech Recognition -> Type / Notch Message / Ask Vision AI)
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: bubobGlassBox(radius: 16),
+          decoration: BubobTheme.of(context).glassBox(radius: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1018,7 +1014,7 @@ class _DeckTabState extends State<DeckTab> {
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(color: NexoColors.border),
                         ),
-                        child: Text(_speechLocale, style: NexoText.mono.copyWith(fontSize: 10, color: NexoColors.accent)),
+                        child: Text(_speechLocale, style: NexoText.mono.copyWith(fontSize: 10, color: BubobTheme.of(context).accent)),
                       ),
                     ),
                   ],
@@ -1087,7 +1083,7 @@ class _DeckTabState extends State<DeckTab> {
       children: [
         Container(
           padding: const EdgeInsets.all(14),
-          decoration: bubobGlassBox(radius: 16),
+          decoration: BubobTheme.of(context).glassBox(radius: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1220,16 +1216,16 @@ class _ModToggleKey extends StatelessWidget {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active ? NexoColors.accentMuted : NexoColors.surface,
+            color: active ? BubobTheme.of(context).accentMuted : BubobTheme.of(context).glassFill,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: active ? NexoColors.accent : NexoColors.border),
+            border: Border.all(color: active ? BubobTheme.of(context).accent : NexoColors.border),
           ),
           child: Text(
             label,
             style: NexoText.mono.copyWith(
               fontSize: 11,
               fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              color: active ? NexoColors.accent : NexoColors.textPrimary,
+              color: active ? BubobTheme.of(context).accent : NexoColors.textPrimary,
             ),
           ),
         ),
@@ -1250,7 +1246,7 @@ class _KeycapCompact extends StatelessWidget {
       child: Container(
         height: 36,
         alignment: Alignment.center,
-        decoration: bubobGlassBox(radius: 8),
+        decoration: BubobTheme.of(context).glassBox(radius: 8),
         child: Text(label, style: NexoText.mono.copyWith(fontSize: 11)),
       ),
     );
@@ -1413,7 +1409,7 @@ class _RailChip extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: accentValue ? NexoColors.accent : NexoColors.textSecondary),
+              Icon(icon, size: 15, color: accentValue ? BubobTheme.of(context).accent : NexoColors.textSecondary),
               const SizedBox(width: 5),
               Text(
                 label,

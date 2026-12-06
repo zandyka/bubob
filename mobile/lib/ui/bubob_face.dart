@@ -116,6 +116,7 @@ class _BubobFaceState extends State<BubobFace> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final height = widget.width * 20 / 44;
+    final accent = BubobTheme.of(context).accent;
 
     Widget face = TweenAnimationBuilder<Offset>(
       tween: Tween<Offset>(end: widget.look),
@@ -126,6 +127,7 @@ class _BubobFaceState extends State<BubobFace> with TickerProviderStateMixin {
         builder: (context, _) => CustomPaint(
           size: Size(widget.width, height),
           painter: _FacePainter(
+            accent: accent,
             mood: widget.mood,
             look: look,
             blink: _blink && _canBlink,
@@ -171,16 +173,19 @@ class _FacePainter extends CustomPainter {
   final bool blink;
   final double pop;
 
+  /// Hearts and dizzy crosses use the active theme's accent.
+  final Color accent;
+
   _FacePainter({
     required this.mood,
     required this.look,
     required this.blink,
     required this.pop,
+    required this.accent,
   });
 
   static const Color _white = Color(0xFFF5F5F4);
   static const Color _sleepy = Color(0xFFA1A1AA);
-  static const Color _accent = NexoColors.accent;
   static const double _eyeL = 12;
   static const double _eyeR = 32;
   static const double _eyeY = 10;
@@ -265,12 +270,12 @@ class _FacePainter extends CustomPainter {
       ..arcToPoint(Offset(cx, cy - 2.6), radius: const Radius.circular(2.6))
       ..arcToPoint(Offset(cx + 3.9, cy + 0.3), radius: const Radius.circular(2.6))
       ..close();
-    c.drawPath(path, Paint()..color = _accent);
+    c.drawPath(path, Paint()..color = accent);
   }
 
   void _cross(Canvas c, double cx, double cy) {
     final paint = Paint()
-      ..color = _accent
+      ..color = accent
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round;
     c.drawLine(Offset(cx - 3, cy - 3), Offset(cx + 3, cy + 3), paint);
@@ -279,7 +284,7 @@ class _FacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FacePainter old) =>
-      old.mood != mood || old.look != look || old.blink != blink || old.pop != pop;
+      old.mood != mood || old.accent != accent || old.look != look || old.blink != blink || old.pop != pop;
 }
 
 /// A black notch pill with Bubob's face inside — used for headers and heroes.

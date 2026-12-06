@@ -29,11 +29,7 @@ class BubobSegmented<T> extends StatelessWidget {
     return Container(
       height: 46,
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: NexoColors.surface,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: NexoColors.border),
-      ),
+      decoration: BubobTheme.of(context).glassBox(radius: 23),
       child: Row(
         children: [
           for (final o in options)

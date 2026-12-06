@@ -6,6 +6,8 @@ import 'package:nexo_remote/core/models/hub_models.dart';
 import 'package:nexo_remote/core/relay/relay_crypto.dart';
 import 'package:nexo_remote/core/services/remote_controller.dart';
 import 'package:nexo_remote/features/deck/deck_tab.dart';
+import 'package:nexo_remote/features/pulse/pulse_work_cards.dart';
+import 'package:nexo_remote/features/splash/bubob_intro.dart';
 import 'package:nexo_remote/main.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,7 +33,7 @@ void main() {
   testWidgets('First run shows the welcome step, then pairing', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const BubobApp());
-    await tester.pumpAndSettle();
+    await _skipSplash(tester);
     expect(find.text('Meet Bubob'), findsOneWidget);
     expect(find.text('Get started'), findsOneWidget);
 
@@ -53,12 +55,12 @@ void main() {
   testWidgets('Skips the welcome step once it has been seen', (tester) async {
     SharedPreferences.setMockInitialValues({'bubob_welcome_seen_v1': true});
     await tester.pumpWidget(const BubobApp());
-    await tester.pumpAndSettle();
+    await _skipSplash(tester);
     expect(find.text('Pair with your PC'), findsOneWidget);
     expect(find.text('Meet Bubob'), findsNothing);
   });
 
-  testWidgets('Deck tab switches cleanly between Pad, Keys, Mic, and Brief', (tester) async {
+  testWidgets('Deck tab switches cleanly between Pad, Keys, Mic and Screen (Brief moved to Pulse)', (tester) async {
     final ctrl = RemoteController();
     await tester.pumpWidget(
       ChangeNotifierProvider<RemoteController>.value(
@@ -70,7 +72,8 @@ void main() {
     expect(find.text('Pad'), findsOneWidget);
     expect(find.text('Keys'), findsOneWidget);
     expect(find.text('Mic'), findsOneWidget);
-    expect(find.text('Brief'), findsOneWidget);
+    expect(find.text('Screen'), findsOneWidget);
+    expect(find.text('Brief'), findsNothing);
 
     // Switch to Keys mode
     await tester.tap(find.text('Keys'));
@@ -84,16 +87,52 @@ void main() {
     expect(find.text('Live phone mic to desktop'), findsOneWidget);
     expect(find.text('Hold to talk'), findsOneWidget);
 
-    // Switch to Brief mode
-    await tester.tap(find.text('Brief'));
-    await tester.pumpAndSettle();
-    expect(find.text('Rekam Brief / Meeting'), findsOneWidget);
-    expect(find.text('Mulai Rekam Brief'), findsOneWidget);
-
     // Switch to the live Screen mode
     await tester.tap(find.text('Screen'));
     await tester.pumpAndSettle();
     expect(find.text('See your PC screen live'), findsOneWidget);
     expect(find.text('Open live screen'), findsOneWidget);
   });
+
+  testWidgets('Pulse brief card opens the full brief recorder', (tester) async {
+    final ctrl = RemoteController();
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RemoteController>.value(
+        value: ctrl,
+        child: const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: PulseBriefCard())),
+        ),
+      ),
+    );
+    expect(find.text('Brief & meeting notes'), findsOneWidget);
+    expect(find.text('Record a brief'), findsOneWidget);
+
+    await tester.tap(find.text('Record'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rekam Brief / Meeting'), findsOneWidget);
+    expect(find.text('Mulai Rekam Brief'), findsOneWidget);
+  });
+
+  testWidgets('Pulse Monev card shows the helper offline state', (tester) async {
+    final ctrl = RemoteController();
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RemoteController>.value(
+        value: ctrl,
+        child: const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: PulseMonevCard())),
+        ),
+      ),
+    );
+    expect(find.text('Monev Helper is offline'), findsOneWidget);
+    expect(find.text('Isi dengan AI'), findsOneWidget);
+    expect(find.text('Buka Monev'), findsOneWidget);
+  });
+}
+
+/// The animated splash waits for the first frame plus a short delay before it
+/// starts, so pumpAndSettle alone never gets past it: tap to skip, as a user can.
+Future<void> _skipSplash(WidgetTester tester) async {
+  await tester.pump();
+  await tester.tap(find.byType(BubobIntro), warnIfMissed: false);
+  await tester.pumpAndSettle();
 }

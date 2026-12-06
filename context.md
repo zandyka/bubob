@@ -53,8 +53,13 @@ Run `flutter --version` and `dotnet --list-sdks`.
 - [ ] **2026-12-06 win-helper:** new RPCs `input.locks` (Caps Lock) and `audio.peak` (NAudio meter). `dotnet build` must pass. Toggle Caps Lock → notch shows a "Caps Lock ON/off" pill. Play music → the small notch equalizer bars follow the real sound and stop when music pauses.
 - [ ] **2026-12-06 desktop glass themes:** Control Center → Notch → Theme. Try all 8 themes and Subtle/Medium/Vivid; Control Center, command bar (`Alt+Space`), standby and the opened notch card should recolor live.
 - [ ] **2026-12-06 desktop App updates:** Control Center → PC tools → App updates → Check (needs winget / "App Installer"). The list shows version → available; Update / Update all work (winget may show its own UAC prompt).
-- [ ] **2026-12-06 mobile splash:** `flutter test test/intro_test.dart`. On the phone: no yellow underline under "Bubob" or the tagline, and the animation starts from the small dot even on a slow phone (then pill → eyes → smile → wordmark).
-- [ ] **2026-12-06 mobile overhaul (in progress on secondary):** Brief and Monev on Pulse (no longer in Deck), glass themes with "Match my PC", PC last-seen, back-navigation fixes, Android home-screen widget (long-press home screen → Widgets → Bubob). Run `flutter analyze` + `flutter test` and check on the phone.
+- [ ] **2026-12-06 mobile (analyze + 41 tests already pass on the secondary laptop with a portable Flutter 3.41.9; still needs a real phone):**
+  - Splash: no yellow underline; starts from the small dot even on a slow phone; tap skips.
+  - Pulse home: Brief card (opens the recorder) and Monev card; Deck no longer has Brief.
+  - Settings → Appearance: 8 glass themes, glass strength, "Match my PC". Text fields, sheets, onboarding and Deck follow the theme. Note: tapping a theme while "Match my PC" is on turns Match off (by design).
+  - Header shows when the PC was last seen (relay).
+  - Back button inside Files and Brief goes back one level instead of leaving the tab.
+  - Android home-screen widget: `flutter build apk`, long-press the home screen → Widgets → Bubob (2x2). Check the Lock PC / Keep awake buttons are not cut off, each runs once (app closed and app in background), and the widget shows "Offline" after closing the app.
 
 ---
 

@@ -19,33 +19,41 @@ Future<T?> showBubobSheet<T>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    // The glass surface below draws the fill, border and blur.
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(BubobRadii.xl))),
     builder: (ctx) {
       final media = MediaQuery.of(ctx);
       final body = builder(ctx);
-      return Padding(
-        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: media.size.height * maxHeightFactor),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _Handle(),
-                if (title != null) SheetHeader(title: title, subtitle: subtitle),
-                Flexible(
-                  child: scrollable
-                      ? SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(BubobSpace.l, 0, BubobSpace.l, BubobSpace.l),
-                          child: body,
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.fromLTRB(BubobSpace.l, 0, BubobSpace.l, BubobSpace.l),
-                          child: body,
-                        ),
-                ),
-              ],
+      return BubobGlassSurface(
+        blur: 24,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(BubobRadii.xl)),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: media.size.height * maxHeightFactor),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _Handle(),
+                  if (title != null) SheetHeader(title: title, subtitle: subtitle),
+                  Flexible(
+                    child: scrollable
+                        ? SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(BubobSpace.l, 0, BubobSpace.l, BubobSpace.l),
+                            child: body,
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.fromLTRB(BubobSpace.l, 0, BubobSpace.l, BubobSpace.l),
+                            child: body,
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -64,7 +72,7 @@ class _Handle extends StatelessWidget {
         margin: const EdgeInsets.only(top: 10, bottom: 6),
         width: 38,
         height: 4,
-        decoration: BoxDecoration(color: NexoColors.border, borderRadius: BorderRadius.circular(2)),
+        decoration: BoxDecoration(color: BubobTheme.of(context).glassHighlight, borderRadius: BorderRadius.circular(2)),
       ),
     );
   }
@@ -87,7 +95,8 @@ class SheetHeader extends StatelessWidget {
             header: true,
             child: Text(
               title,
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: NexoColors.textPrimary, letterSpacing: -0.2),
+              style: const TextStyle(
+                  fontSize: 19, fontWeight: FontWeight.w800, color: NexoColors.textPrimary, letterSpacing: -0.2),
             ),
           ),
           if (subtitle != null) ...[

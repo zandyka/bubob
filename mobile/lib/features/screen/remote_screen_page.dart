@@ -481,7 +481,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: NexoColors.accent,
+                    color: BubobTheme.of(context).accent,
                     border: Border.all(color: Colors.white, width: 1.6 / _zoom),
                     boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 4)],
                   ),
@@ -666,7 +666,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
                     hintText: 'Type on your PC…',
                     hintStyle: const TextStyle(color: NexoColors.textMuted, fontSize: 13),
                     filled: true,
-                    fillColor: NexoColors.bg,
+                    fillColor: BubobTheme.of(context).glassFill,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                     border: OutlineInputBorder(
@@ -679,7 +679,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: NexoColors.accent),
+                      borderSide: BorderSide(color: BubobTheme.of(context).accent),
                     ),
                   ),
                 ),
@@ -771,7 +771,7 @@ class _BarIconButton extends StatelessWidget {
         child: SizedBox(
           width: 40,
           height: 40,
-          child: Icon(icon, size: 20, color: active ? NexoColors.accent : NexoColors.textPrimary),
+          child: Icon(icon, size: 20, color: active ? BubobTheme.of(context).accent : NexoColors.textPrimary),
         ),
       ),
     );

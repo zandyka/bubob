@@ -62,7 +62,11 @@ class BubobButton extends StatelessWidget {
     final enabled = onPressed != null && !busy;
     final (Color bg, Color fg, Color? border) = switch (variant) {
       BubobButtonVariant.primary => (NexoColors.textPrimary, NexoColors.bg, null),
-      BubobButtonVariant.secondary => (NexoColors.fill, NexoColors.textPrimary, NexoColors.borderSubtle),
+      BubobButtonVariant.secondary => (
+          BubobTheme.of(context).glassFillStrong,
+          NexoColors.textPrimary,
+          BubobTheme.of(context).glassBorder,
+        ),
       BubobButtonVariant.destructive => (NexoColors.dangerMuted, NexoColors.danger, NexoColors.dangerBorder),
       BubobButtonVariant.ghost => (Colors.transparent, NexoColors.textPrimary, null),
     };
@@ -147,12 +151,13 @@ class BubobIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = color ?? (active ? NexoColors.accent : NexoColors.textPrimary);
+    final t = BubobTheme.of(context);
+    final fg = color ?? (active ? t.accent : NexoColors.textPrimary);
     final bg = !filled
         ? Colors.transparent
         : active
-            ? NexoColors.accentMuted
-            : NexoColors.fill;
+            ? t.accentMuted
+            : t.glassFillStrong;
     return Tooltip(
       message: label,
       child: Semantics(
@@ -163,7 +168,7 @@ class BubobIconButton extends StatelessWidget {
         child: Material(
           color: bg,
           shape: CircleBorder(
-            side: BorderSide(color: active && filled ? NexoColors.accentBorder : Colors.transparent),
+            side: BorderSide(color: active && filled ? t.accentBorder : Colors.transparent),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -196,15 +201,16 @@ class BubobChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = BubobTheme.of(context);
     return Semantics(
       button: true,
       selected: selected,
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: selected ? NexoColors.textPrimary : NexoColors.fill,
+        color: selected ? NexoColors.textPrimary : t.glassFillStrong,
         shape: StadiumBorder(
-          side: BorderSide(color: selected ? NexoColors.textPrimary : NexoColors.borderSubtle),
+          side: BorderSide(color: selected ? NexoColors.textPrimary : t.glassBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

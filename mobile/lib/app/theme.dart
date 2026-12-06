@@ -2,6 +2,10 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import 'theme_presets.dart';
+
+export 'theme_presets.dart';
+
 /// Bubob's optical smoked-glass palette (same family as the desktop notch).
 /// Neutral obsidian-graphite surfaces, hairline borders and one warm accent
 /// that is only used for live state, progress and selection.
@@ -19,7 +23,8 @@ class NexoColors {
   static const textSecondary = Color(0xFFA1A1AA);
   static const textMuted = Color(0xFF71717A);
 
-  /// Warm Tungsten: live state, active progress and selection only.
+  /// Warm Tungsten (Obsidian's accent). Prefer `BubobTheme.of(context).accent`,
+  /// which follows the active colour theme; this constant is the default.
   static const accent = Color(0xFFF97316);
   static const accentMuted = Color(0x1FF97316);
   static const accentBorder = Color(0x59F97316);
@@ -38,6 +43,11 @@ class NexoColors {
 
   /// Soft fill for secondary buttons and chips on dark surfaces.
   static const fill = Color(0x14FFFFFF);
+
+  /// Frosted glass defaults (medium strength) for places without a BuildContext.
+  static const glass = Color(0x0EFFFFFF);
+  static const glassBorder = Color(0x19FFFFFF);
+  static const glassHighlight = Color(0x27FFFFFF);
 }
 
 /// 4/8 spacing grid.
@@ -150,30 +160,178 @@ class NexoText {
   );
 }
 
-/// Optical smoked-glass container decoration with a subtle top specular sheen.
+/// Frosted glass decoration without a BuildContext (medium strength).
+/// Prefer [BubobTheme.glassBox], which follows the active theme and glass strength.
 BoxDecoration bubobGlassBox({
   double radius = 14,
   Color? color,
   Color? borderColor,
 }) {
-  final base = color ?? NexoColors.surfaceGlass;
+  return _glassDecoration(
+    radius: radius,
+    fill: color ?? NexoColors.glass,
+    border: borderColor ?? NexoColors.glassBorder,
+    highlight: NexoColors.glassHighlight,
+  );
+}
+
+BoxDecoration _glassDecoration({
+  required double radius,
+  required Color fill,
+  required Color border,
+  required Color highlight,
+}) {
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: borderColor ?? NexoColors.border),
+    // Rounded borders must be one colour; the brighter top lip (specular
+    // highlight) comes from the fill gradient instead.
+    border: Border.all(color: border),
     gradient: LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [
-        Color.alphaBlend(NexoColors.specularHighlight, base),
-        base,
-      ],
-      stops: const [0.0, 0.35],
+      colors: [Color.alphaBlend(highlight, fill), fill, fill],
+      stops: const [0.0, 0.08, 1.0],
     ),
   );
 }
 
-/// Real frosted smoked-glass surface (BackdropFilter blur + specular top lip).
-/// Blur is expensive: use only where something actually moves behind it.
+/// The active colour theme: base, glowing blobs, accent and the glass tints.
+/// Read it with `BubobTheme.of(context)`; it animates when the theme changes.
+@immutable
+class BubobTheme extends ThemeExtension<BubobTheme> {
+  final String id;
+  final String glassId;
+
+  /// Opaque base background.
+  final Color bg;
+
+  /// Blob A (top left), B (right), C (bottom), with the glass strength's alpha applied.
+  final List<Color> blobs;
+
+  /// Live state, progress and selection.
+  final Color accent;
+
+  /// Softer accent (glows, text on dark glass).
+  final Color accentSoft;
+
+  /// Accent tints for selected backgrounds and borders.
+  final Color accentMuted;
+  final Color accentBorder;
+
+  /// Text / icons on a solid accent fill.
+  final Color onAccent;
+
+  /// Frosted glass: translucent white fill, hairline border and a brighter top edge.
+  final Color glassFill;
+  final Color glassFillStrong;
+  final Color glassBorder;
+  final Color glassHighlight;
+
+  /// Dense glass for overlays (dock, sheets, dialogs): the base colour, mostly opaque.
+  final Color overlay;
+
+  const BubobTheme({
+    required this.id,
+    required this.glassId,
+    required this.bg,
+    required this.blobs,
+    required this.accent,
+    required this.accentSoft,
+    required this.accentMuted,
+    required this.accentBorder,
+    required this.onAccent,
+    required this.glassFill,
+    required this.glassFillStrong,
+    required this.glassBorder,
+    required this.glassHighlight,
+    required this.overlay,
+  });
+
+  factory BubobTheme.fromIds(String? themeId, String? glassId) {
+    final p = themePresetById(themeId);
+    final strength = GlassStrength.byId(glassId);
+    final g = GlassLevels.of(strength);
+    final accent = Color(p.accent);
+    return BubobTheme(
+      id: p.id,
+      glassId: strength.id,
+      bg: Color(p.bg),
+      blobs: [
+        Color(argbWithAlpha(p.blobA, g.blobA)),
+        Color(argbWithAlpha(p.blobB, g.blobB)),
+        Color(argbWithAlpha(p.blobC, g.blobC)),
+      ],
+      accent: accent,
+      accentSoft: Color(p.accentSoft),
+      accentMuted: accent.withValues(alpha: 0.14),
+      accentBorder: accent.withValues(alpha: 0.38),
+      onAccent: accent.computeLuminance() > 0.45 ? NexoColors.bg : Colors.white,
+      glassFill: Color(argbWithAlpha(0xFFFFFF, g.fill)),
+      glassFillStrong: Color(argbWithAlpha(0xFFFFFF, g.fillStrong)),
+      glassBorder: Color(argbWithAlpha(0xFFFFFF, g.border)),
+      glassHighlight: Color(argbWithAlpha(0xFFFFFF, g.highlight)),
+      overlay: Color(p.bg).withValues(alpha: 0.78),
+    );
+  }
+
+  static final BubobTheme fallback = BubobTheme.fromIds(defaultThemeId, GlassStrength.medium.id);
+
+  static BubobTheme of(BuildContext context) => Theme.of(context).extension<BubobTheme>() ?? fallback;
+
+  /// Frosted glass card decoration in this theme.
+  BoxDecoration glassBox({double radius = BubobRadii.l, Color? color, Color? borderColor, bool strong = false}) {
+    return _glassDecoration(
+      radius: radius,
+      fill: color ?? (strong ? glassFillStrong : glassFill),
+      border: borderColor ?? glassBorder,
+      highlight: glassHighlight,
+    );
+  }
+
+  @override
+  BubobTheme copyWith({String? id, String? glassId}) => BubobTheme.fromIds(id ?? this.id, glassId ?? this.glassId);
+
+  @override
+  BubobTheme lerp(covariant ThemeExtension<BubobTheme>? other, double t) {
+    if (other is! BubobTheme) return this;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return BubobTheme(
+      id: t < 0.5 ? id : other.id,
+      glassId: t < 0.5 ? glassId : other.glassId,
+      bg: mix(bg, other.bg),
+      blobs: [for (var i = 0; i < 3; i++) mix(blobs[i], other.blobs[i])],
+      accent: mix(accent, other.accent),
+      accentSoft: mix(accentSoft, other.accentSoft),
+      accentMuted: mix(accentMuted, other.accentMuted),
+      accentBorder: mix(accentBorder, other.accentBorder),
+      onAccent: t < 0.5 ? onAccent : other.onAccent,
+      glassFill: mix(glassFill, other.glassFill),
+      glassFillStrong: mix(glassFillStrong, other.glassFillStrong),
+      glassBorder: mix(glassBorder, other.glassBorder),
+      glassHighlight: mix(glassHighlight, other.glassHighlight),
+      overlay: mix(overlay, other.overlay),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BubobTheme &&
+      other.id == id &&
+      other.glassId == glassId &&
+      other.bg == bg &&
+      other.accent == accent &&
+      other.glassFill == glassFill &&
+      other.blobs[0] == blobs[0] &&
+      other.blobs[1] == blobs[1] &&
+      other.blobs[2] == blobs[2];
+
+  @override
+  int get hashCode => Object.hash(id, glassId, bg, accent, glassFill, blobs[0], blobs[1], blobs[2]);
+}
+
+/// Real frosted glass (BackdropFilter blur + specular top lip).
+/// Blur is expensive: use only for a few overlays (dock, sheets, sticky headers),
+/// never per list card — cards fake it with translucency over the blob background.
 class BubobGlassSurface extends StatelessWidget {
   final Widget child;
   final double radius;
@@ -181,6 +339,7 @@ class BubobGlassSurface extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final Color? color;
   final Color? borderColor;
+  final BorderRadius? borderRadius;
 
   const BubobGlassSurface({
     super.key,
@@ -190,17 +349,25 @@ class BubobGlassSurface extends StatelessWidget {
     this.padding,
     this.color,
     this.borderColor,
+    this.borderRadius,
   });
 
   @override
   Widget build(BuildContext context) {
+    final t = BubobTheme.of(context);
+    final shape = borderRadius ?? BorderRadius.circular(radius);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: shape,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
         child: Container(
           padding: padding,
-          decoration: bubobGlassBox(radius: radius, color: color, borderColor: borderColor),
+          decoration: _glassDecoration(
+            radius: 0,
+            fill: color ?? t.overlay,
+            border: borderColor ?? t.glassBorder,
+            highlight: t.glassHighlight,
+          ).copyWith(borderRadius: shape),
           child: child,
         ),
       ),
@@ -208,15 +375,21 @@ class BubobGlassSurface extends StatelessWidget {
   }
 }
 
+OutlineInputBorder _inputBorder(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(BubobRadii.s + 2),
+      borderSide: BorderSide(color: color),
+    );
+
 /// The one ThemeData for the whole app. Components rely on these defaults,
 /// so screens rarely need to style Material widgets by hand.
-ThemeData buildBubobTheme() {
-  const scheme = ColorScheme.dark(
+ThemeData buildBubobTheme([BubobTheme? palette]) {
+  final t = palette ?? BubobTheme.fallback;
+  final scheme = ColorScheme.dark(
     primary: NexoColors.textPrimary,
     onPrimary: NexoColors.bg,
-    secondary: NexoColors.accent,
-    onSecondary: NexoColors.bg,
-    surface: NexoColors.bg,
+    secondary: t.accent,
+    onSecondary: t.onAccent,
+    surface: t.bg,
     onSurface: NexoColors.textPrimary,
     error: NexoColors.danger,
     onError: Colors.white,
@@ -227,17 +400,30 @@ ThemeData buildBubobTheme() {
     brightness: Brightness.dark,
     fontFamily: BubobFonts.ui,
     colorScheme: scheme,
-    scaffoldBackgroundColor: NexoColors.bg,
-    canvasColor: NexoColors.bg,
+    extensions: [t],
+    scaffoldBackgroundColor: t.bg,
+    canvasColor: t.bg,
     dividerTheme: const DividerThemeData(color: NexoColors.borderSubtle, thickness: 1, space: 1),
     iconTheme: const IconThemeData(color: NexoColors.textPrimary, size: 20),
-    textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: NexoColors.accent,
-      selectionColor: NexoColors.accentMuted,
-      selectionHandleColor: NexoColors.accent,
+    // Text fields: frosted glass fill and hairline border that follow the theme
+    // and glass strength (bubobInput() and plain InputDecorations inherit these).
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: t.glassFill,
+      border: _inputBorder(t.glassBorder),
+      enabledBorder: _inputBorder(t.glassBorder),
+      focusedBorder: _inputBorder(NexoColors.textSecondary),
+      errorBorder: _inputBorder(NexoColors.dangerBorder),
+      focusedErrorBorder: _inputBorder(NexoColors.danger),
+      disabledBorder: _inputBorder(NexoColors.borderSubtle),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: NexoColors.accent,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: t.accent,
+      selectionColor: t.accent.withValues(alpha: 0.3),
+      selectionHandleColor: t.accent,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: t.accent,
       linearTrackColor: NexoColors.border,
       circularTrackColor: Colors.transparent,
     ),
@@ -245,7 +431,7 @@ ThemeData buildBubobTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: NexoColors.surfaceRaised,
       elevation: 0,
-      actionTextColor: NexoColors.accent,
+      actionTextColor: t.accent,
       contentTextStyle: const TextStyle(
         fontFamily: BubobFonts.ui,
         color: NexoColors.textPrimary,
@@ -258,18 +444,18 @@ ThemeData buildBubobTheme() {
         side: const BorderSide(color: NexoColors.border),
       ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: NexoColors.surface,
-      modalBackgroundColor: NexoColors.surface,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: t.overlay,
+      modalBackgroundColor: t.overlay,
       surfaceTintColor: Colors.transparent,
       showDragHandle: false,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(BubobRadii.xl)),
         side: BorderSide(color: NexoColors.border),
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: NexoColors.surface,
+      backgroundColor: Color.alphaBlend(t.glassFill, t.bg.withValues(alpha: 0.94)),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(BubobRadii.l),
@@ -289,7 +475,7 @@ ThemeData buildBubobTheme() {
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: NexoColors.surfaceRaised,
+      color: Color.alphaBlend(t.glassFillStrong, t.bg),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(BubobRadii.m),
@@ -301,19 +487,19 @@ ThemeData buildBubobTheme() {
         (states) => states.contains(WidgetState.selected) ? Colors.white : NexoColors.textSecondary,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? NexoColors.accent : NexoColors.surfaceRaised,
+        (states) => states.contains(WidgetState.selected) ? t.accent : NexoColors.surfaceRaised,
       ),
       trackOutlineColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? Colors.transparent : NexoColors.border,
       ),
     ),
-    sliderTheme: const SliderThemeData(
+    sliderTheme: SliderThemeData(
       trackHeight: 4,
       activeTrackColor: NexoColors.textPrimary,
       inactiveTrackColor: NexoColors.border,
       thumbColor: NexoColors.textPrimary,
-      overlayColor: NexoColors.accentMuted,
-      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8),
+      overlayColor: t.accentMuted,
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(

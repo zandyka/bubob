@@ -113,7 +113,7 @@ class _PairingScreenState extends State<PairingScreen> {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(BubobRadii.xl),
-                border: Border.all(color: NexoColors.border),
+                border: Border.all(color: BubobTheme.of(context).glassBorder),
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(
@@ -261,11 +261,8 @@ class _HelpCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(BubobSpace.l),
-      decoration: BoxDecoration(
-        color: NexoColors.surface,
-        borderRadius: BorderRadius.circular(BubobRadii.l),
-        border: Border.all(color: NexoColors.border),
-      ),
+      // Frosted glass faked with translucency over the onboarding backdrop.
+      decoration: BubobTheme.of(context).glassBox(radius: BubobRadii.l),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

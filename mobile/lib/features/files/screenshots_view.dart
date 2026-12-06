@@ -34,7 +34,7 @@ class ScreenshotsView extends StatelessWidget {
     final ctrl = context.read<RemoteController>();
 
     return RefreshIndicator(
-      color: NexoColors.accent,
+      color: BubobTheme.of(context).accent,
       backgroundColor: NexoColors.surface,
       onRefresh: () async {
         await runGuarded(context, ctrl.refreshSnapshot);
@@ -186,7 +186,7 @@ class _ShotTileState extends State<_ShotTile> {
       label: '${fromPc ? 'PC' : 'Phone'} screenshot ${item.name}',
       excludeSemantics: true,
       child: Material(
-        color: NexoColors.surface,
+        color: BubobTheme.of(context).glassFill,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(BubobRadii.m),
           side: const BorderSide(color: NexoColors.border),

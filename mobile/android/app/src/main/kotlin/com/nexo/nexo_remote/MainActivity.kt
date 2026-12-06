@@ -64,6 +64,33 @@ class MainActivity : FlutterActivity() {
     private var meetingDataBytes: Long = 0L
     private var meetingSampleRate: Int = 16000
 
+    // Home-screen widget button that opened the app ("lock" / "keep_awake"), taken once by Flutter.
+    private var pendingWidgetAction: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Only a fresh launch: never replay a button when reopened from Recents or recreated.
+        val fromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState == null && !fromHistory) {
+            captureWidgetAction(intent)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureWidgetAction(intent)
+    }
+
+    private fun captureWidgetAction(source: Intent?) {
+        if (source == null) return
+        val action = source.getStringExtra(BubobWidgetProvider.EXTRA_ACTION) ?: return
+        if (action == BubobWidgetProvider.ACTION_LOCK || action == BubobWidgetProvider.ACTION_KEEP_AWAKE) {
+            pendingWidgetAction = action
+        }
+        source.removeExtra(BubobWidgetProvider.EXTRA_ACTION)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -196,6 +223,26 @@ class MainActivity : FlutterActivity() {
                         } else {
                             result.success(saveImageToGallery(bytes, name, mimeType))
                         }
+                    }
+
+                    "updateHomeWidget" -> {
+                        val json = call.argument<String>("json")
+                        if (json.isNullOrEmpty()) {
+                            result.success(false)
+                        } else {
+                            try {
+                                BubobWidgetProvider.saveAndRefresh(applicationContext, json)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+
+                    "takeWidgetAction" -> {
+                        val action = pendingWidgetAction
+                        pendingWidgetAction = null
+                        result.success(action)
                     }
 
                     else -> result.notImplemented()
@@ -767,6 +814,13 @@ class MainActivity : FlutterActivity() {
         stopMeetingRecord()
         stopScreenshotWatcher()
         stopSpeechToText()
+        // The PC connection lives in the Flutter engine, which goes away with this activity.
+        if (!isChangingConfigurations) {
+            try {
+                BubobWidgetProvider.markOffline(applicationContext)
+            } catch (_: Exception) {
+            }
+        }
         super.onDestroy()
     }
 }

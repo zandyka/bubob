@@ -95,11 +95,7 @@ class _AskSheetBodyState extends State<_AskSheetBody> {
           const SizedBox(height: BubobSpace.l),
           Container(
             padding: const EdgeInsets.all(BubobSpace.l),
-            decoration: BoxDecoration(
-              color: NexoColors.bg,
-              borderRadius: BorderRadius.circular(BubobRadii.m),
-              border: Border.all(color: NexoColors.border),
-            ),
+            decoration: BubobTheme.of(context).glassBox(radius: BubobRadii.m, strong: true),
             child: SelectableText(
               _answer!,
               style: const TextStyle(color: NexoColors.textPrimary, fontSize: 14, height: 1.5),
