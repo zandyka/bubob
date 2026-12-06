@@ -15,6 +15,49 @@
 
 ---
 
+## 0. Two-Laptop Sync Protocol (READ FIRST, every session)
+
+The owner works on **two laptops** and usually talks in Bahasa Indonesia. Code is written on the **secondary** laptop and built, run and tested on the **main** laptop. This section tells any AI agent what to do **without being told step by step**.
+
+### 0.1 Which laptop am I on?
+Run `flutter --version` and `dotnet --list-sdks`.
+- **Both work → MAIN laptop** (real builds, paired phone, `~/.bubob-widget/` user data, Antigravity memory).
+- **Either fails → SECONDARY laptop** (only Node, standalone Dart 3.1.3 and the .NET *runtime*; no Flutter, no .NET SDK, no winget).
+
+### 0.2 Owner says "pull", "pull dan sinkronisasi", "sync", "update" or "tarik" on the MAIN laptop → do ALL of this, in order, without asking
+1. **Protect local work.** Run `git status`. If there are uncommitted changes, commit them (`wip(main-laptop): …`) or `git stash`; never `reset --hard`, never discard.
+2. **Stop running Bubob processes** (they lock files): `Get-Process win-helper, electron -ErrorAction SilentlyContinue | Stop-Process -Force` (Bubob's own `electron.exe` only. VS Code is `Code.exe`, so it is safe).
+3. **Pull:** `git pull --rebase origin main`. On conflicts, resolve them keeping both sides' features, then continue the rebase.
+4. **See what came in:** `git log --oneline ORIG_HEAD..HEAD` and `git diff --stat ORIG_HEAD HEAD`. Rebuild **only** what changed:
+
+   | Changed path | Run |
+   |---|---|
+   | `desktop/package.json` or `package-lock.json` | `npm --prefix desktop install` |
+   | anything in `desktop/` | `npm --prefix desktop run typecheck`; `npm --prefix desktop test`; `npm --prefix desktop run build` |
+   | anything in `win-helper/` | `dotnet build win-helper/WinHelper.csproj -c Release` (after step 2) |
+   | `mobile/pubspec.yaml` / `pubspec.lock` | `cd mobile; flutter pub get` |
+   | anything in `mobile/` | `cd mobile; flutter analyze; flutter test`; if the phone is plugged in (`flutter devices`), run `flutter run --release` or `flutter build apk --release` and then `flutter install` |
+   | `supabase/*.sql` | Tell the owner to paste the new SQL into the Supabase SQL editor (Control Center → Phone → Relay → "Copy setup SQL"). Never run it yourself with a service key. |
+5. **Work the checklist in 0.4** ("Pending verification on main laptop"). Fix what fails, especially small compile errors from code that could not be compiled on the secondary laptop (missing imports and similar). Tick off or delete the items you verified.
+6. **Start Bubob** so the owner can try it: `Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue; npm --prefix desktop run dev` (or `npm --prefix desktop start` for a production run).
+7. **Commit and push** any fixes and the updated checklist: `git pull --rebase origin main; git push origin main`.
+8. **Report to the owner in Bahasa Indonesia:** what came in, what you built, test results (with real output on failure), what you fixed, and the short list of things the owner must try by hand (from 0.4).
+
+### 0.3 Rules on the SECONDARY laptop
+- After every finished task: commit and push to `origin/main` (fetch/rebase first). Commit messages without a BOM; never commit secrets, the owner's Supabase URL or keys, `.env` or `*.apk`.
+- Flutter and C# cannot be compiled here. Keep logic in pure-Dart files (check them with `dart format` / `dart analyze`), always `import 'dart:typed_data';` where `Uint8List` is used, and **add every unverified change to 0.4** so the main laptop checks it.
+- Visual checks on desktop: `electron . --gallery=<png>` (see gotcha 10).
+
+### 0.4 Pending verification on main laptop
+<!-- Secondary laptop appends; main laptop verifies, then deletes the line. Newest first. -->
+- [ ] **2026-12-06 win-helper:** new RPCs `input.locks` (Caps Lock) and `audio.peak` (NAudio meter). `dotnet build` must pass. Toggle Caps Lock → notch shows a "Caps Lock ON/off" pill. Play music → the small notch equalizer bars follow the real sound and stop when music pauses.
+- [ ] **2026-12-06 desktop glass themes:** Control Center → Notch → Theme. Try all 8 themes and Subtle/Medium/Vivid; Control Center, command bar (`Alt+Space`), standby and the opened notch card should recolor live.
+- [ ] **2026-12-06 desktop App updates:** Control Center → PC tools → App updates → Check (needs winget / "App Installer"). The list shows version → available; Update / Update all work (winget may show its own UAC prompt).
+- [ ] **2026-12-06 mobile splash:** `flutter test test/intro_test.dart`. On the phone: no yellow underline under "Bubob" or the tagline, and the animation starts from the small dot even on a slow phone (then pill → eyes → smile → wordmark).
+- [ ] **2026-12-06 mobile overhaul (in progress on secondary):** Brief and Monev on Pulse (no longer in Deck), glass themes with "Match my PC", PC last-seen, back-navigation fixes, Android home-screen widget (long-press home screen → Widgets → Bubob). Run `flutter analyze` + `flutter test` and check on the phone.
+
+---
+
 ## 1. What Bubob Is
 
 **Bubob** is a unified Windows Dynamic Island / Top-Edge Glass Notch widget + native Flutter Android companion app combining:
@@ -158,7 +201,7 @@
 
 ---
 
-## 5. Dev, Verification & Sync Workflow (Secondary Laptop)
+## 5. Dev, Verification & Sync Workflow (see also section 0)
 
 ### First-Time Setup After `git clone`
 ```powershell
