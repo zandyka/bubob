@@ -82,7 +82,6 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   const [dragOver, setDragOver] = useState(false);
   const [hud, setHud] = useState<HudEvent | null>(preview?.hud ?? null);
   const [banner, setBanner] = useState<Banner | null>(preview?.banner ?? null);
-  const [look, setLook] = useState({ x: 0, y: 0 });
   const [pokeMood, setPokeMood] = useState<FaceMood | null>(null);
   const [chatMessages, setChatMessages] = useState<ScreenChatMessage[]>([]);
   const [contentH, setContentH] = useState(0);
@@ -95,7 +94,12 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordingStreamRef = useRef<MediaStream | null>(null);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRef = useRef(preview?.hovered ?? false);
+  const hitRectShrinkTimerRef = useRef<number | null>(null);
+  const prevHitAreaRef = useRef(0);
+  const hoverHandlersRef = useRef({ enter: () => {}, leave: () => {} });
   const dwellTimerRef = useRef<number | null>(null);
   const collapseTimerRef = useRef<number | null>(null);
   const ignoreMouseTimerRef = useRef<number | null>(null);
@@ -176,6 +180,16 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
         else stopRecording();
       }),
       api.onAgentRuns((runs) => setLiveRuns(runs)),
+      api.onNotchHover?.((isHover) => {
+        if (isHover) hoverHandlersRef.current.enter();
+        else hoverHandlersRef.current.leave();
+      }) ?? (() => {}),
+      api.onCursorGaze?.((gaze) => {
+        const root = rootRef.current;
+        if (!root) return;
+        root.style.setProperty('--bubob-gaze-x', `${(gaze.x * 3).toFixed(2)}px`);
+        root.style.setProperty('--bubob-gaze-y', `${(gaze.y * 1.6).toFixed(2)}px`);
+      }) ?? (() => {}),
     );
     return () => unsubs.forEach((u) => u());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -266,41 +280,22 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
     };
   }, [preview, appearance.personality, mode, hovered, flashMood]);
 
-  // Eyes glance toward the pointer (throttled to 200ms and paused while asleep/hidden to prevent lag)
+  // Reset DOM gaze variables whenever eye tracking pauses (zero React re-renders on mouse move!)
+  const shouldTrackEyes =
+    !preview &&
+    modules.eyesFollowCursor &&
+    snapshot.useMascot &&
+    mode !== 'hidden' &&
+    mode !== 'sleep' &&
+    mode !== 'game' &&
+    mode !== 'expanded';
+
   useEffect(() => {
-    if (
-      preview ||
-      !modules.eyesFollowCursor ||
-      !snapshot.useMascot ||
-      mode === 'hidden' ||
-      mode === 'sleep' ||
-      mode === 'game'
-    ) {
-      setLook((prev) => (prev.x === 0 && prev.y === 0 ? prev : { x: 0, y: 0 }));
-      return;
+    if (!shouldTrackEyes && rootRef.current) {
+      rootRef.current.style.setProperty('--bubob-gaze-x', '0px');
+      rootRef.current.style.setProperty('--bubob-gaze-y', '0px');
     }
-    let alive = true;
-    let inFlight = false;
-    const id = window.setInterval(async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const off = await window.bubob?.getCursorOffset();
-        if (!alive || !off) return;
-        const nx = Math.max(-1, Math.min(1, off.dx / 520));
-        const ny = Math.max(-1, Math.min(1, (off.dy - 40) / 360));
-        setLook((prev) =>
-          Math.abs(prev.x - nx) < 0.08 && Math.abs(prev.y - ny) < 0.08 ? prev : { x: nx, y: ny },
-        );
-      } finally {
-        inFlight = false;
-      }
-    }, 280);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, [preview, modules.eyesFollowCursor, snapshot.useMascot, mode]);
+  }, [shouldTrackEyes]);
 
   // Measure content so height morphs to the real size without <2px jitter flicker
   useLayoutEffect(() => {
@@ -394,21 +389,35 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
 
   const handleMouseEnter = () => {
     if (preview) return;
-    clearTimers();
+    const alreadyHovered = hoveredRef.current;
+    hoveredRef.current = true;
+    if (collapseTimerRef.current) {
+      window.clearTimeout(collapseTimerRef.current);
+      collapseTimerRef.current = null;
+    }
+    if (ignoreMouseTimerRef.current) {
+      window.clearTimeout(ignoreMouseTimerRef.current);
+      ignoreMouseTimerRef.current = null;
+    }
     window.bubob?.setIgnoreMouseEvents(false);
-    setHovered(true);
-    setSleeping(false);
-    if (!expanded && modules.hoverToExpand && activity.kind !== 'approval') {
-      const dwell = Math.max(120, (snapshot.dwellHoverMs ?? 160) + 140);
-      dwellTimerRef.current = window.setTimeout(() => {
-        setTab('home');
-        setExpanded(true);
-      }, dwell);
+    if (!alreadyHovered) {
+      setHovered(true);
+      setSleeping(false);
+      if (!expanded && modules.hoverToExpand && activity.kind !== 'approval') {
+        if (dwellTimerRef.current) window.clearTimeout(dwellTimerRef.current);
+        const dwell = Math.max(120, (snapshot.dwellHoverMs ?? 160) + 140);
+        dwellTimerRef.current = window.setTimeout(() => {
+          setTab('home');
+          setExpanded(true);
+        }, dwell);
+      }
     }
   };
 
   const handleMouseLeave = () => {
     if (preview) return;
+    if (!hoveredRef.current && !expanded) return;
+    hoveredRef.current = false;
     clearTimers();
     setHovered(false);
     if (expanded && !pinnedOpen && tab !== 'ask') {
@@ -418,6 +427,8 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
       window.bubob?.setIgnoreMouseEvents(true);
     }, 65);
   };
+
+  hoverHandlersRef.current = { enter: handleMouseEnter, leave: handleMouseLeave };
 
   const handleShellClick = () => {
     // Expanded content and banners own their own buttons; a click elsewhere opens the card.
@@ -529,8 +540,8 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
       <NotchFace
         mood={mood}
         width={width}
-        lookX={(anticLook ?? look).x}
-        lookY={(anticLook ?? look).y}
+        lookX={anticLook?.x ?? 0}
+        lookY={anticLook?.y ?? 0}
         eyeStyle={appearance.eyeStyle}
         speakingLevel={speaking}
         bobbing={isPlaying && mood === 'in_love'}
@@ -572,9 +583,47 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
 
   const glass = `notch-${snapshot.glassPreset}`;
   const scale = NOTCH_SCALE[appearance.notchScale] ?? 1;
+  const topOffset = isNotch ? 0 : 8;
+  const hitInteractive = mode !== 'game';
+
+  // Report tight notch bounds to main process so click-through runs WITHOUT `{ forward: true }` (`WH_MOUSE_LL`).
+  useEffect(() => {
+    if (preview || !window.bubob?.setNotchHitRect) return;
+    const rect = {
+      width,
+      height,
+      topOffset,
+      scale,
+      interactive: hitInteractive,
+      trackEyes: shouldTrackEyes,
+    };
+    const nextArea = width * height;
+    const prevArea = prevHitAreaRef.current;
+    prevHitAreaRef.current = nextArea;
+
+    if (hitRectShrinkTimerRef.current) {
+      window.clearTimeout(hitRectShrinkTimerRef.current);
+      hitRectShrinkTimerRef.current = null;
+    }
+
+    if (!hitInteractive || nextArea >= prevArea) {
+      window.bubob.setNotchHitRect(rect);
+    } else {
+      // Wait for the 280ms CSS collapse spring to settle before shrinking the hit box
+      hitRectShrinkTimerRef.current = window.setTimeout(() => {
+        hitRectShrinkTimerRef.current = null;
+        window.bubob?.setNotchHitRect(rect);
+      }, 310);
+    }
+  }, [preview, width, height, topOffset, scale, hitInteractive, shouldTrackEyes]);
+
+  useEffect(() => () => {
+    if (hitRectShrinkTimerRef.current) window.clearTimeout(hitRectShrinkTimerRef.current);
+  }, []);
 
   return (
     <div
+      ref={rootRef}
       className="w-full h-full flex justify-center items-start pointer-events-none select-none"
       style={scale !== 1 ? { zoom: scale } : undefined}
     >

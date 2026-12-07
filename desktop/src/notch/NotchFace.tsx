@@ -75,8 +75,14 @@ export const NotchFace: React.FC<NotchFaceProps> = ({
 
   const speaking = speakingLevel > 0.02;
   const canBlink = mood === 'neutral' || mood === 'curious' || mood === 'alert' || mood === 'focused';
+  const hasExplicitLook = lookX !== 0 || lookY !== 0;
   const gx = Math.max(-1, Math.min(1, lookX)) * 3;
   const gy = Math.max(-1, Math.min(1, lookY)) * 1.6 - (speaking ? 2 : 0);
+  const gazeTransform = hasExplicitLook
+    ? `translate(${gx}px, ${gy}px)`
+    : speaking
+      ? 'translate(var(--bubob-gaze-x, 0px), calc(var(--bubob-gaze-y, 0px) - 2px))'
+      : 'translate(var(--bubob-gaze-x, 0px), var(--bubob-gaze-y, 0px))';
   const height = (width * 20) / 44;
   const mouthH = Math.min(5, 1.4 + speakingLevel * 5);
 
@@ -92,7 +98,7 @@ export const NotchFace: React.FC<NotchFaceProps> = ({
       } ${onPoke ? 'cursor-pointer' : ''} ${className}`}
       aria-hidden="true"
     >
-      <g className="face-gaze" style={{ transform: `translate(${gx}px, ${gy}px)` }}>
+      <g className="face-gaze" style={{ transform: gazeTransform }}>
         <g key={`${mood}-${eyeStyle}`} className="face-pop">
           <g className={`face-lids ${blink && canBlink ? 'is-blinking' : ''}`}>{renderEyes(mood, eyeStyle)}</g>
         </g>

@@ -173,8 +173,8 @@ export class WinHelperBridge {
     return this.call('audio.peak', {}, 800);
   }
 
-  /** Caps Lock / Num Lock toggle state. */
-  getLockKeys(): Promise<{ capsLock: boolean; numLock: boolean }> {
+  /** Caps Lock / Num Lock toggle state + OS clipboard change sequence counter. */
+  getLockKeys(): Promise<{ capsLock: boolean; numLock: boolean; clipboardSeq?: number }> {
     return this.call('input.locks', {}, 800);
   }
 

@@ -52,7 +52,15 @@ import { PortService } from './services/portService';
 import { WingetService } from './services/wingetService';
 import { TimerService, formatMinutes } from './services/timerService';
 import { anonKeyProblem, normalizeRelayUrl } from './services/relay/relayCrypto';
-import { diffAudioHud, diffBatteryHud, diffBrightnessHud, diffCapsLockHud, isHudAllowed } from '../shared/hud';
+import {
+  diffAudioHud,
+  diffBatteryHud,
+  diffBrightnessHud,
+  diffCapsLockHud,
+  isHudAllowed,
+  isPointInNotchHitRect,
+  type NotchHitRect,
+} from '../shared/hud';
 import { RemoteApiServer, RemoteSystemAdapter } from './server/apiServer';
 import { AuthService, getLanAddresses } from './server/auth';
 import { AgentApprovalService } from './services/agentApprovalService';
@@ -84,6 +92,27 @@ const ISLAND_CANVAS_WIDTH = 740;
 const ISLAND_CANVAS_HEIGHT = 460;
 
 let mainWindow: BrowserWindow | null = null;
+let mainWindowMouseIgnored = true;
+let lastNotchHovered = false;
+let notchHitRect: NotchHitRect = {
+  width: 184,
+  height: 32,
+  topOffset: 0,
+  scale: 1,
+  interactive: true,
+  trackEyes: true,
+};
+let latestClipboardSeq = 0;
+
+function setMainWindowIgnoreMouse(ignore: boolean): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindowMouseIgnored === ignore) return;
+  mainWindowMouseIgnored = ignore;
+  // NEVER pass `{ forward: true }` on Windows: Electron implements `forward` via a global
+  // `WH_MOUSE_LL` low-level mouse hook that stalls the OS cursor whenever the main thread is busy
+  // and flickers the cursor icon across the transparent 740x460 canvas.
+  mainWindow.setIgnoreMouseEvents(ignore);
+}
 let overlayWindow: BrowserWindow | null = null;
 let standbyWindow: BrowserWindow | null = null;
 let webDrawerWindow: BrowserWindow | null = null;
@@ -864,7 +893,14 @@ function createDynamicIslandWindow(): BrowserWindow {
   if (settings.alwaysOnTop) {
     win.setAlwaysOnTop(true, 'screen-saver');
   }
-  win.setIgnoreMouseEvents(true, { forward: true });
+  // Pure WS_EX_TRANSPARENT click-through (no `{ forward: true }` WH_MOUSE_LL hook).
+  // The lightweight main-process cursor watcher toggles interactivity ONLY when entering the tight notch rect.
+  mainWindowMouseIgnored = true;
+  lastNotchHovered = false;
+  win.setIgnoreMouseEvents(true);
+  win.on('blur', () => {
+    if (!lastNotchHovered) setMainWindowIgnoreMouse(true);
+  });
   loadRendererUrl(win);
   return win;
 }
@@ -1760,9 +1796,28 @@ function setupIpc(): void {
   );
 
   ipcMain.on('bubob:window:ignore-mouse', (_evt, ignore: boolean) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (ignore) mainWindow.setIgnoreMouseEvents(true, { forward: true });
-    else mainWindow.setIgnoreMouseEvents(false);
+    setMainWindowIgnoreMouse(Boolean(ignore));
+  });
+
+  ipcMain.on('bubob:window:hit-rect', (_evt, rect: Partial<NotchHitRect>) => {
+    if (!rect || typeof rect !== 'object') return;
+    notchHitRect = {
+      width: Number(rect.width) || 184,
+      height: Number(rect.height) || 32,
+      topOffset: Math.max(0, Number(rect.topOffset) || 0),
+      scale: Number(rect.scale) > 0 ? Number(rect.scale) : 1,
+      interactive: rect.interactive !== false,
+      trackEyes: rect.trackEyes !== false,
+    };
+    if (!notchHitRect.interactive) {
+      if (lastNotchHovered) {
+        lastNotchHovered = false;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('bubob:notch:hover', false);
+        }
+      }
+      setMainWindowIgnoreMouse(true);
+    }
   });
 
   ipcMain.handle('bubob:window:always-on-top', (_evt, enabled: boolean) => {
@@ -2153,7 +2208,7 @@ async function bootstrap(): Promise<void> {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.show();
     mainWindow.focus();
-    mainWindow.setIgnoreMouseEvents(false);
+    setMainWindowIgnoreMouse(false);
     mainWindow.webContents.send('bubob:ui:open-ask');
   };
   for (const accel of ['Alt+Shift+B', 'Alt+Shift+N']) {
@@ -2287,15 +2342,73 @@ async function bootstrap(): Promise<void> {
     }
   }, 3000);
 
-  // Polling Loop 2: Clipboard History Watcher (every 1.8s — skips unchanged text and skips image decode unless an image is present)
+  // Cursor hit-box & eye-gaze watcher (80ms): replaces Windows `{ forward: true }` (`WH_MOUSE_LL`).
+  // Uses a single ~2us GetCursorPos read — zero OS mouse hook, zero cursor stutter, zero flicker.
+  let cursorTick = 0;
+  let lastGazeX = 0;
+  let lastGazeY = 0;
+  let leaveIgnoreTimer: NodeJS.Timeout | null = null;
+  setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return;
+    cursorTick++;
+    const cursor = screen.getCursorScreenPoint();
+    const bounds = mainWindow.getBounds();
+    const inside = isPointInNotchHitRect(cursor, bounds, notchHitRect, lastNotchHovered ? 18 : 10);
+
+    if (inside !== lastNotchHovered) {
+      lastNotchHovered = inside;
+      if (leaveIgnoreTimer) {
+        clearTimeout(leaveIgnoreTimer);
+        leaveIgnoreTimer = null;
+      }
+      if (inside) {
+        setMainWindowIgnoreMouse(false);
+        mainWindow.webContents.send('bubob:notch:hover', true);
+      } else {
+        mainWindow.webContents.send('bubob:notch:hover', false);
+        leaveIgnoreTimer = setTimeout(() => {
+          leaveIgnoreTimer = null;
+          if (!lastNotchHovered) setMainWindowIgnoreMouse(true);
+        }, 70);
+      }
+    }
+
+    // Piggyback eye gaze (~240ms) only when collapsed & awake — zero renderer polling loop.
+    if (
+      cursorTick % 3 === 0 &&
+      notchHitRect.trackEyes &&
+      settings.notchModules.eyesFollowCursor &&
+      settings.useMascot &&
+      !latestSystemQuick.isFullscreen
+    ) {
+      const dx = cursor.x - (bounds.x + bounds.width / 2);
+      const dy = cursor.y - (bounds.y + 16);
+      const nx = Math.round(Math.max(-1, Math.min(1, dx / 520)) * 100) / 100;
+      const ny = Math.round(Math.max(-1, Math.min(1, (dy - 40) / 360)) * 100) / 100;
+      if (Math.abs(nx - lastGazeX) >= 0.08 || Math.abs(ny - lastGazeY) >= 0.08) {
+        lastGazeX = nx;
+        lastGazeY = ny;
+        mainWindow.webContents.send('bubob:cursor-gaze', { x: nx, y: ny });
+      }
+    }
+  }, 80);
+
+  // Polling Loop 2: Clipboard History Watcher (every 1.8s — skipped completely when OS clipboard sequence number hasn't changed!)
   let lastClipText = '';
   let lastClipFile = '';
+  let lastHandledClipboardSeq = -1;
+  let lastImageFingerprint = '';
   setInterval(() => {
     try {
+      if (latestClipboardSeq > 0 && latestClipboardSeq === lastHandledClipboardSeq) {
+        return;
+      }
+      const seqSnapshot = latestClipboardSeq;
       const formats = clipboard.availableFormats();
       if (process.platform === 'win32' && clipboard.has('FileNameW')) {
         const rawBuf = clipboard.readBuffer('FileNameW');
         const filePath = rawBuf.toString('ucs2').replace(/\0+$/, '').trim();
+        lastHandledClipboardSeq = seqSnapshot;
         if (filePath && filePath !== lastClipFile) {
           lastClipFile = filePath;
           clipboardHistory.recordText(filePath);
@@ -2314,16 +2427,28 @@ async function bootstrap(): Promise<void> {
           lastClipText = txt;
           clipboardHistory.recordText(txt);
         }
+        lastHandledClipboardSeq = seqSnapshot;
         return;
       }
       // Only decode clipboard image if OS actually advertises an image format (prevents constant PNG re-encoding lag)
       const hasImageFormat = formats.some((f) => /image\/|png|jpeg|bmp|dib/i.test(f));
-      if (!hasImageFormat) return;
+      if (!hasImageFormat) {
+        lastHandledClipboardSeq = seqSnapshot;
+        return;
+      }
       const img = clipboard.readImage();
+      lastHandledClipboardSeq = seqSnapshot;
       if (!img.isEmpty()) {
+        // Fast pre-check before expensive synchronous libpng encoding (`img.toPNG()`).
+        const sz = img.getSize();
+        const bmp = img.toBitmap();
+        const mid = bmp.length >> 1;
+        const fp = `${sz.width}x${sz.height}:${bmp.length}:${bmp.subarray(0, 16).toString('hex')}:${bmp.subarray(mid, mid + 16).toString('hex')}`;
+        if (fp === lastImageFingerprint) return;
+        lastImageFingerprint = fp;
         const pngBuf = img.toPNG();
         if (pngBuf.length > 0 && !screenshotSync.hasHash(pngBuf)) {
-          const resized = img.getSize().width > 420 ? img.resize({ width: 420 }) : img;
+          const resized = sz.width > 420 ? img.resize({ width: 420 }) : img;
           clipboardHistory.recordImageDataUrl(resized.toDataURL());
           screenshotSync.recordFromBuffer({
             buffer: pngBuf,
@@ -2465,29 +2590,38 @@ async function bootstrap(): Promise<void> {
     }
   }, 1200);
 
-  // Polling Loop 3c: Caps Lock pill. A realtime win-helper call (one GetKeyState), so 450 ms is cheap.
+  // Polling Loop 3c: Caps Lock pill + OS clipboard sequence counter (one cheap Win32 call).
   let lastCaps: boolean | null = null;
   let capsInFlight = false;
+  let capsTick = 0;
   setInterval(async () => {
-    if (!settings.notchModules.hudCapsLock) {
+    capsTick++;
+    const wantCaps = settings.notchModules.hudCapsLock !== false;
+    if (!wantCaps) {
       lastCaps = null;
-      return;
+      // Still refresh clipboardSeq every ~1.8s so Clipboard Watcher skips unchanged clipboards at zero cost.
+      if (capsTick % 3 !== 0) return;
     }
     if (capsInFlight) return;
     capsInFlight = true;
     try {
       const keys = await winHelper.getLockKeys();
-      sendHud(diffCapsLockHud(lastCaps, Boolean(keys.capsLock)));
-      lastCaps = Boolean(keys.capsLock);
+      if (typeof keys.clipboardSeq === 'number' && keys.clipboardSeq > 0) {
+        latestClipboardSeq = keys.clipboardSeq;
+      }
+      if (wantCaps) {
+        sendHud(diffCapsLockHud(lastCaps, Boolean(keys.capsLock)));
+        lastCaps = Boolean(keys.capsLock);
+      }
     } catch {
       // helper not running yet
     } finally {
       capsInFlight = false;
     }
-  }, 450);
+  }, 600);
 
-  // Polling Loop 3d: live equalizer. Runs ONLY while music is playing and the notch is on screen,
-  // ~10 Hz, and the level goes straight to the notch window (never into the snapshot).
+  // Polling Loop 3d: live equalizer. Runs ONLY while music is playing and the notch is visible (not in game strip),
+  // ~6.7 Hz, and the level goes straight to the notch DOM (never into the snapshot).
   let peakInFlight = false;
   let peakWasActive = false;
   setInterval(async () => {
@@ -2495,6 +2629,7 @@ async function bootstrap(): Promise<void> {
       settings.notchModules.liveEqualizer !== false &&
       latestMedia.active &&
       latestMedia.status === 'playing' &&
+      !latestSystemQuick.isFullscreen &&
       Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible());
     if (!active) {
       if (peakWasActive && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bubob:audio-level', null);
@@ -2514,7 +2649,7 @@ async function bootstrap(): Promise<void> {
     } finally {
       peakInFlight = false;
     }
-  }, 100);
+  }, 150);
 
   // Polling Loop 4: AI logs & Site Monitors (every 30s)
   setInterval(async () => {

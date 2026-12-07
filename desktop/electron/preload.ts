@@ -30,6 +30,7 @@ import {
   TransferFileItem,
   WidgetsState,
 } from '../shared/types';
+import type { NotchHitRect } from '../shared/hud';
 
 export interface BubobDesktopApi {
   getSnapshot: () => Promise<HubSnapshot>;
@@ -142,6 +143,9 @@ export interface BubobDesktopApi {
   cancelShutdownTimer: () => Promise<unknown>;
   scheduleShutdownTimer: (action: PowerAction, minutes: number) => Promise<unknown>;
   setIgnoreMouseEvents: (ignore: boolean) => void;
+  setNotchHitRect: (rect: NotchHitRect) => void;
+  onNotchHover: (callback: (hovered: boolean) => void) => () => void;
+  onCursorGaze: (callback: (gaze: { x: number; y: number }) => void) => () => void;
   setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
   snapToTopCenter: () => Promise<void>;
   startWindowDrag: (deltaX: number, deltaY: number) => void;
@@ -282,6 +286,17 @@ const api: BubobDesktopApi = {
   cancelShutdownTimer: () => ipcRenderer.invoke('bubob:shutdown:cancel'),
   scheduleShutdownTimer: (action, minutes) => ipcRenderer.invoke('bubob:shutdown:schedule', action, minutes),
   setIgnoreMouseEvents: (ignore) => ipcRenderer.send('bubob:window:ignore-mouse', ignore),
+  setNotchHitRect: (rect) => ipcRenderer.send('bubob:window:hit-rect', rect),
+  onNotchHover: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, hovered: boolean) => callback(hovered);
+    ipcRenderer.on('bubob:notch:hover', listener);
+    return () => ipcRenderer.removeListener('bubob:notch:hover', listener);
+  },
+  onCursorGaze: (callback) => {
+    const listener = (_evt: Electron.IpcRendererEvent, gaze: { x: number; y: number }) => callback(gaze);
+    ipcRenderer.on('bubob:cursor-gaze', listener);
+    return () => ipcRenderer.removeListener('bubob:cursor-gaze', listener);
+  },
   setAlwaysOnTop: (enabled) => ipcRenderer.invoke('bubob:window:always-on-top', enabled),
   snapToTopCenter: () => ipcRenderer.invoke('bubob:window:snap-top-center'),
   startWindowDrag: (dx, dy) => ipcRenderer.send('bubob:window:drag-by', dx, dy),

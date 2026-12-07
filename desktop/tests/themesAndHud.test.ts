@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { THEMES, themeById, themeCssVars, withAlpha } from '../shared/themes';
-import { diffCapsLockHud, isHudAllowed, levelBars } from '../shared/hud';
+import { diffCapsLockHud, isHudAllowed, isPointInNotchHitRect, levelBars } from '../shared/hud';
 import { DEFAULT_NOTCH_MODULES } from '../shared/types';
 import { WingetService, isSafeWingetId, parseWingetUpgrade } from '../electron/services/wingetService';
 
@@ -111,5 +111,23 @@ describe('winget', () => {
 
     const missing = new WingetService(() => {}, async () => ({ code: -1, out: 'winget not found' }));
     expect((await missing.check()).status).toBe('missing');
+  });
+});
+
+describe('notch hit-box without WH_MOUSE_LL', () => {
+  const winBounds = { x: 590, y: 0, width: 740, height: 460 }; // centered on 1920px display (center = 960)
+  const pill = { width: 184, height: 32, topOffset: 0, scale: 1, interactive: true };
+
+  it('matches only inside the tight top-center pill and ignores the rest of the 740x460 canvas', () => {
+    expect(isPointInNotchHitRect({ x: 960, y: 14 }, winBounds, pill, 10)).toBe(true);
+    expect(isPointInNotchHitRect({ x: 860, y: 14 }, winBounds, pill, 10)).toBe(true); // left ear
+    expect(isPointInNotchHitRect({ x: 960, y: 120 }, winBounds, pill, 10)).toBe(false); // below collapsed pill
+    expect(isPointInNotchHitRect({ x: 640, y: 14 }, winBounds, pill, 10)).toBe(false); // far left of canvas
+  });
+
+  it('respects scale, topOffset, and non-interactive game mode', () => {
+    const island = { width: 636, height: 280, topOffset: 8, scale: 1.12, interactive: true };
+    expect(isPointInNotchHitRect({ x: 960, y: 310 }, winBounds, island, 10)).toBe(true);
+    expect(isPointInNotchHitRect({ x: 960, y: 14 }, winBounds, { ...pill, interactive: false }, 10)).toBe(false);
   });
 });

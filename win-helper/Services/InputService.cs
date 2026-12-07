@@ -115,13 +115,17 @@ public sealed class InputService
     [DllImport("user32.dll")]
     private static extern short GetKeyState(int nVirtKey);
 
-    /// <summary>Toggle-key state for the notch HUD (low bit = toggled on).</summary>
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    /// <summary>Toggle-key state and clipboard sequence counter (low-cost Win32 reads).</summary>
     public object GetLockKeys()
     {
         return new
         {
             capsLock = (GetKeyState(0x14) & 1) != 0,
             numLock = (GetKeyState(0x90) & 1) != 0,
+            clipboardSeq = GetClipboardSequenceNumber(),
         };
     }
 

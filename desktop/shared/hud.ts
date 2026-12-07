@@ -96,6 +96,44 @@ export function isHudAllowed(event: HudEvent, modules: NotchModules): boolean {
   }
 }
 
+export interface NotchHitRect {
+  /** Visible notch pill/card width in CSS px (unscaled). */
+  width: number;
+  /** Visible notch pill/card height in CSS px (unscaled). */
+  height: number;
+  /** Top offset in CSS px (0 for notch mode, 8 for floating island). */
+  topOffset: number;
+  /** Visual zoom scale (appearance.notchScale). */
+  scale: number;
+  /** False in fullscreen game strip mode so clicks always pass through. */
+  interactive: boolean;
+  /** True when eye gaze tracking should run while collapsed & awake. */
+  trackEyes: boolean;
+}
+
+/**
+ * Pure hit-test for the top-center notch bounds so Electron can toggle
+ * `setIgnoreMouseEvents(true/false)` WITHOUT `{ forward: true }` (`WH_MOUSE_LL`),
+ * eliminating Windows system-wide cursor lag and flicker.
+ */
+export function isPointInNotchHitRect(
+  cursor: { x: number; y: number },
+  winBounds: { x: number; y: number; width: number; height: number },
+  rect: Pick<NotchHitRect, 'width' | 'height' | 'topOffset' | 'scale' | 'interactive'>,
+  padPx = 10,
+): boolean {
+  if (!rect.interactive) return false;
+  const scale = Number.isFinite(rect.scale) && rect.scale > 0 ? rect.scale : 1;
+  const w = Math.max(24, rect.width * scale);
+  const h = Math.max(6, rect.height * scale);
+  const top = winBounds.y + Math.max(0, rect.topOffset * scale);
+  const centerX = winBounds.x + winBounds.width / 2;
+  const left = centerX - w / 2 - padPx;
+  const right = centerX + w / 2 + padPx;
+  const bottom = top + h + padPx;
+  return cursor.x >= left && cursor.x <= right && cursor.y >= top - 4 && cursor.y <= bottom;
+}
+
 function clampPct(v: number): number {
   if (!Number.isFinite(v)) return 0;
   return Math.max(0, Math.min(100, Math.round(v)));
