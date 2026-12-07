@@ -150,6 +150,100 @@ function cross(cx: number, cy: number) {
   );
 }
 
+function sparkle(cx: number, cy: number) {
+  // Crisp 4-point star for Pop / K-Pop / J-Pop / Anime
+  return (
+    <path
+      d={`M${cx} ${cy - 4.7} Q${cx + 0.7} ${cy - 0.7} ${cx + 4.5} ${cy} Q${cx + 0.7} ${cy + 0.7} ${cx} ${cy + 4.7} Q${cx - 0.7} ${cy + 0.7} ${cx - 4.5} ${cy} Q${cx - 0.7} ${cy - 0.7} ${cx} ${cy - 4.7} Z`}
+      style={ACCENT_FILL}
+    />
+  );
+}
+
+function bolt(cx: number, cy: number) {
+  // Electric lightning bolt for EDM / Electronic / Remix
+  return (
+    <path
+      d={`M${cx + 1.1} ${cy - 4.8} L${cx - 3.0} ${cy + 0.4} H${cx + 0.3} L${cx - 1.2} ${cy + 4.8} L${cx + 3.1} ${cy - 0.5} H${cx - 0.2} Z`}
+      style={ACCENT_FILL}
+    />
+  );
+}
+
+function rockEye(cx: number, cy: number, leftSide: boolean) {
+  // Fierce inward-slanted eyes for Rock / Metal / Phonk
+  const outerX = leftSide ? cx - 4.2 : cx + 4.2;
+  const innerX = leftSide ? cx + 3.8 : cx - 3.8;
+  return (
+    <>
+      <path
+        d={`M${outerX} ${cy - 3.6} L${innerX} ${cy - 0.5} Q${innerX} ${cy + 3.4} ${cx} ${cy + 3.4} Q${outerX} ${cy + 3.4} ${outerX} ${cy - 3.6} Z`}
+        style={EYE}
+      />
+      <path
+        d={`M${outerX} ${cy - 4.3} L${innerX} ${cy - 1.4}`}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        style={{ stroke: 'var(--color-orange-500)' }}
+      />
+    </>
+  );
+}
+
+function shades() {
+  // Sleek pixel-cool sunglasses for Hip-Hop / Rap / Trap
+  return (
+    <>
+      <rect x={6.4} y={5.6} width={11.4} height={7.6} rx={2.2} fill="#18181b" stroke="var(--eye)" strokeWidth={1.5} />
+      <rect x={26.2} y={5.6} width={11.4} height={7.6} rx={2.2} fill="#18181b" stroke="var(--eye)" strokeWidth={1.5} />
+      <path d="M17.8 8.3 H26.2" stroke="var(--eye)" strokeWidth={1.7} strokeLinecap="round" />
+      <path d="M8.8 11.1 L12.2 7.5 M28.6 11.1 L32.0 7.5" stroke="var(--color-orange-400)" strokeWidth={1.5} strokeLinecap="round" />
+    </>
+  );
+}
+
+function musicNote(cx: number, cy: number) {
+  // Playful eighth-note eye for Party / Dangdut / Koplo / general music
+  return (
+    <g>
+      <ellipse cx={cx - 1.3} cy={cy + 2.4} rx={2.3} ry={1.7} transform={`rotate(-18 ${cx - 1.3} ${cy + 2.4})`} style={ACCENT_FILL} />
+      <path
+        d={`M${cx + 0.6} ${cy + 2.1} V${cy - 4.1} L${cx + 4.0} ${cy - 2.9}`}
+        fill="none"
+        stroke="var(--color-orange-500)"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  );
+}
+
+function sadEye(cx: number, cy: number, leftSide: boolean) {
+  // Soft tilted eyes + shimmering sky-blue teardrop for Sad / Galau / Ballad
+  const outerX = leftSide ? cx - 3.6 : cx + 3.6;
+  const innerX = leftSide ? cx + 3.2 : cx - 3.2;
+  return (
+    <>
+      <path
+        d={`M${outerX} ${cy - 0.8} Q${cx} ${cy - 3.5} ${innerX} ${cy - 2.6}`}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        fill="none"
+        style={{ stroke: SLEEPY }}
+      />
+      <ellipse cx={cx} cy={cy + 1.2} rx={2.6} ry={3.2} style={EYE} />
+      <circle cx={cx + (leftSide ? -0.7 : 0.7)} cy={cy + 0.2} r={0.85} fill="#09090b" opacity={0.45} />
+      {leftSide && (
+        <path
+          d={`M${cx - 3.6} ${cy + 3.4} Q${cx - 4.7} ${cy + 5.7} ${cx - 3.6} ${cy + 6.4} Q${cx - 2.5} ${cy + 5.7} ${cx - 3.6} ${cy + 3.4} Z`}
+          fill="#38bdf8"
+        />
+      )}
+    </>
+  );
+}
+
 function renderEyes(mood: FaceMood, s: EyeStyle): React.ReactNode {
   switch (mood) {
     case 'happy':
@@ -185,6 +279,52 @@ function renderEyes(mood: FaceMood, s: EyeStyle): React.ReactNode {
         <>
           {heart(EYE_L, EYE_Y - 0.6)}
           {heart(EYE_R, EYE_Y - 0.6)}
+        </>
+      );
+    case 'music_pop':
+      return (
+        <>
+          {sparkle(EYE_L, EYE_Y)}
+          {sparkle(EYE_R, EYE_Y)}
+        </>
+      );
+    case 'music_rock':
+      return (
+        <>
+          {rockEye(EYE_L, EYE_Y, true)}
+          {rockEye(EYE_R, EYE_Y, false)}
+        </>
+      );
+    case 'music_edm':
+      return (
+        <>
+          {bolt(EYE_L, EYE_Y)}
+          {bolt(EYE_R, EYE_Y)}
+        </>
+      );
+    case 'music_hiphop':
+      return shades();
+    case 'music_chill':
+      return (
+        <>
+          {arc(EYE_L, EYE_Y - 0.4, false)}
+          {arc(EYE_R, EYE_Y - 0.4, false)}
+          <circle cx={EYE_L - 4.4} cy={EYE_Y + 3.4} r={1.3} style={ACCENT_FILL} opacity={0.55} />
+          <circle cx={EYE_R + 4.4} cy={EYE_Y + 3.4} r={1.3} style={ACCENT_FILL} opacity={0.55} />
+        </>
+      );
+    case 'music_sad':
+      return (
+        <>
+          {sadEye(EYE_L, EYE_Y - 0.2, true)}
+          {sadEye(EYE_R, EYE_Y - 0.2, false)}
+        </>
+      );
+    case 'music_party':
+      return (
+        <>
+          {musicNote(EYE_L, EYE_Y)}
+          {musicNote(EYE_R, EYE_Y)}
         </>
       );
     case 'dizzy':

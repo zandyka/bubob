@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { HubSnapshot, NotificationItem } from '../../shared/types';
 import { DEFAULT_APPEARANCE } from '../../shared/types';
 import type { FaceMood } from '../notch/activity';
+import { isMusicMood } from '../../shared/musicGenre';
 import { useAppearance } from '../shared/appearance';
 import { BubobAvatar, type CompanionMood } from './BubobAvatar';
 import { BubobPill } from '../standby/BubobPill';
@@ -199,7 +200,7 @@ export const StandbyLockScreenApp: React.FC<StandbyLockScreenAppProps> = ({ prev
 
   const current = pages[index];
   const mood = standbyMood(snap, night, poke, current);
-  const bobbing = mood === 'in_love';
+  const bobbing = isMusicMood(mood);
   const speaking = snap.voiceIntercom.active ? Math.max(0.25, snap.voiceIntercom.level) : 0;
 
   const heroFace = snap.useMascot ? (

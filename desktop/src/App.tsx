@@ -30,6 +30,7 @@ import type {
 import { AskScreenPanel } from './components/AskScreenPanel';
 import { BrandLogo } from './components/BrandLogo';
 import { moodForActivity, resolveActivity, type FaceMood } from './notch/activity';
+import { isMusicMood } from '../shared/musicGenre';
 import { NotchAI } from './notch/NotchAI';
 import { NotchFace } from './notch/NotchFace';
 import { HudView, NotchClip, NotchHome, NotchShelf, useActivityEars } from './notch/NotchViews';
@@ -544,7 +545,7 @@ export default function App({ preview }: { preview?: NotchPreview } = {}) {
         lookY={anticLook?.y ?? 0}
         eyeStyle={appearance.eyeStyle}
         speakingLevel={speaking}
-        bobbing={isPlaying && mood === 'in_love'}
+        bobbing={isPlaying && isMusicMood(mood)}
         onPoke={poke ? handlePoke : undefined}
       />
     ) : (

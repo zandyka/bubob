@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { CalendarEventItem, HubSnapshot, ReminderItem } from '../../shared/types';
 import type { FaceMood } from '../notch/activity';
+import { classifyMusicMood } from '../../shared/musicGenre';
 
 export type StandbyPageId = 'clock' | 'music' | 'day' | 'photos' | 'focus';
 
@@ -129,10 +130,11 @@ export function standbyMood(
   if (snap.pendingApprovals.length > 0) return 'alert';
   if (night) return 'sleepy';
   const playing = snap.media.active && snap.media.status === 'playing';
+  const musicMood = playing ? classifyMusicMood(snap.media).mood : null;
   // On the music page the song wins; elsewhere a working agent does.
-  if (playing && page === 'music') return 'in_love';
+  if (musicMood && page === 'music') return musicMood;
   if (snap.agents.some((a) => a.status === 'working')) return 'focused';
-  if (playing) return 'in_love';
+  if (musicMood) return musicMood;
   return 'neutral';
 }
 

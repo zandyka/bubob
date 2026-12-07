@@ -73,6 +73,7 @@ import { ClipboardHistoryService } from './services/clipboardService';
 import { CodingTracker } from './services/codingTracker';
 import { FileExplorerService } from './services/fileExplorerService';
 import { FileTransferService } from './services/fileTransferService';
+import { buildTrackGenreKey, GenreLookupService } from './services/genreLookupService';
 import { LyricsService } from './services/lyricsService';
 import { MeetingNotesService } from './services/meetingService';
 import { MonevBridgeService } from './services/monevBridgeService';
@@ -136,6 +137,7 @@ let screenshotSync: ScreenshotSyncService;
 let clipboardHistory: ClipboardHistoryService;
 let notificationCenter: NotificationCenterService;
 let widgetData: WidgetDataService;
+let genreLookup: GenreLookupService;
 let lyricsService: LyricsService;
 let antigravityMemory: AntigravityMemoryService;
 let meetingNotes: MeetingNotesService;
@@ -1165,7 +1167,8 @@ async function captureScreenJpegElectron(maxWidth = 1280, quality = 70): Promise
 
 async function refreshMediaNow(): Promise<void> {
   try {
-    latestMedia = await winHelper.getNowPlaying();
+    const rawMedia = await winHelper.getNowPlaying();
+    latestMedia = genreLookup ? genreLookup.attachAndResolve(rawMedia) : rawMedia;
     lyricsService.updateForMedia(latestMedia);
     pushSnapshotToUi();
     apiServer?.broadcast('media', latestMedia);
@@ -1869,6 +1872,15 @@ async function bootstrap(): Promise<void> {
   wakaTime = new WakaTimeService();
   aiTracker = new AiTokenTracker(storage, settings);
   lyricsService = new LyricsService();
+  genreLookup = new GenreLookupService((trackKey, genre) => {
+    if (latestMedia.active && buildTrackGenreKey(latestMedia) === trackKey && latestMedia.genre !== genre) {
+      latestMedia = { ...latestMedia, genre };
+      pushSnapshotToUi();
+      if (apiServer && apiServer.getConnectedCount() > 0) {
+        apiServer.broadcast('media', latestMedia);
+      }
+    }
+  });
 
   clipboardHistory = new ClipboardHistoryService(storage, () => {
     pushSnapshotToUi();
@@ -2483,8 +2495,9 @@ async function bootstrap(): Promise<void> {
         latestTelemetry = tel;
       }
 
-      const media = await winHelper.getNowPlaying();
-      const mediaKey = `${media.active}:${media.status}:${media.title}:${media.artist}:${Math.floor(media.positionSec / 3)}`;
+      const rawMedia = await winHelper.getNowPlaying();
+      const media = genreLookup ? genreLookup.attachAndResolve(rawMedia) : rawMedia;
+      const mediaKey = `${media.active}:${media.status}:${media.title}:${media.artist}:${media.genre ?? ''}:${Math.floor(media.positionSec / 3)}`;
       latestMedia = media;
       const lyrics = lyricsService.updateForMedia(media);
       const lyricsKey = `${lyrics.trackKey}:${lyrics.activeLineIndex}:${lyrics.activeLineText}`;

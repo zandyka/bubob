@@ -6,6 +6,7 @@ import type {
   ReminderItem,
 } from '../../shared/types';
 import { isMonevReminderWindow } from '../../shared/monevSchedule';
+import { classifyMusicMood, type MusicMood } from '../../shared/musicGenre';
 
 /**
  * What Bubob's notch shows while collapsed. Ordered by urgency: anything that
@@ -24,7 +25,7 @@ export type LiveActivity =
   | { kind: 'prayer'; name: PrayerName; startsAt: number }
   | { kind: 'timer'; label: string; endsAt: number; count: number }
   | { kind: 'download'; name: string; sizeBytes: number; count: number }
-  | { kind: 'media' }
+  | { kind: 'media'; musicMood?: MusicMood; genreLabel?: string }
   | { kind: 'none' };
 
 export type FaceMood =
@@ -34,6 +35,13 @@ export type FaceMood =
   | 'curious'
   | 'wink'
   | 'in_love'
+  | 'music_pop'
+  | 'music_rock'
+  | 'music_edm'
+  | 'music_hiphop'
+  | 'music_chill'
+  | 'music_sad'
+  | 'music_party'
   | 'dizzy'
   | 'sleepy'
   | 'alert';
@@ -126,7 +134,10 @@ export function resolveActivity(snap: HubSnapshot, now = Date.now()): LiveActivi
   if (snap.pomodoro.running) {
     return { kind: 'pomodoro', remainingSec: snap.pomodoro.remainingSec, phase: snap.pomodoro.phase };
   }
-  if (snap.media.active && snap.media.status === 'playing') return { kind: 'media' };
+  if (snap.media.active && snap.media.status === 'playing') {
+    const matched = classifyMusicMood(snap.media);
+    return { kind: 'media', musicMood: matched.mood, genreLabel: matched.genreLabel };
+  }
   return { kind: 'none' };
 }
 
@@ -157,7 +168,7 @@ export function moodForActivity(activity: LiveActivity, opts: { hovered: boolean
     case 'download':
       return 'curious';
     case 'media':
-      return 'in_love';
+      return activity.musicMood ?? 'in_love';
     default:
       return opts.hovered ? 'happy' : 'neutral';
   }

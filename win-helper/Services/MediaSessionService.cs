@@ -85,6 +85,9 @@ public sealed class MediaSessionService
             var title = props?.Title?.Trim() ?? string.Empty;
             var artist = props?.Artist?.Trim() ?? string.Empty;
             var album = props?.AlbumTitle?.Trim() ?? string.Empty;
+            var genre = props?.Genres != null && props.Genres.Count > 0
+                ? string.Join(", ", props.Genres.Where(g => !string.IsNullOrWhiteSpace(g)))
+                : string.Empty;
             var sourceApp = session.SourceAppUserModelId ?? string.Empty;
             var isSpotify = sourceApp.Contains("spotify", StringComparison.OrdinalIgnoreCase);
 
@@ -127,6 +130,7 @@ public sealed class MediaSessionService
                 title,
                 artist,
                 album,
+                genre,
                 status,
                 positionSec,
                 durationSec,
@@ -178,6 +182,7 @@ public sealed class MediaSessionService
         title = string.Empty,
         artist = string.Empty,
         album = string.Empty,
+        genre = string.Empty,
         status = "stopped",
         positionSec = 0,
         durationSec = 0,

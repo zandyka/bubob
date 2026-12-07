@@ -338,6 +338,8 @@ export interface MediaNowPlaying {
   title: string;
   artist: string;
   album: string;
+  /** Optional track genre from Windows SMTC or cached lookup, drives Bubob's music avatar. */
+  genre?: string;
   status: 'playing' | 'paused' | 'stopped';
   positionSec: number;
   durationSec: number;

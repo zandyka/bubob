@@ -14,6 +14,7 @@ import type {
   VisualizerStyle,
 } from '../../shared/types';
 import type { FaceMood } from '../notch/activity';
+import { isMusicMood } from '../../shared/musicGenre';
 import { NotchFace } from '../notch/NotchFace';
 import { PALETTES } from '../shared/appearance';
 import { THEMES, withAlpha } from '../../shared/themes';
@@ -24,7 +25,14 @@ const MOODS: Array<{ mood: FaceMood; label: string }> = [
   { mood: 'happy', label: 'Happy' },
   { mood: 'focused', label: 'Focused' },
   { mood: 'curious', label: 'Curious' },
-  { mood: 'in_love', label: 'Music' },
+  { mood: 'music_pop', label: 'Pop' },
+  { mood: 'music_rock', label: 'Rock' },
+  { mood: 'music_edm', label: 'EDM' },
+  { mood: 'music_hiphop', label: 'Hip-Hop' },
+  { mood: 'music_chill', label: 'Chill' },
+  { mood: 'music_sad', label: 'Sad' },
+  { mood: 'music_party', label: 'Party' },
+  { mood: 'in_love', label: 'Love' },
   { mood: 'sleepy', label: 'Asleep' },
   { mood: 'dizzy', label: 'Dizzy' },
 ];
@@ -116,7 +124,7 @@ export function NotchSection() {
                 lookX={look.x}
                 lookY={look.y}
                 eyeStyle={settings.appearance.eyeStyle}
-                bobbing={previewMood === 'in_love'}
+                bobbing={isMusicMood(previewMood)}
               />
             ) : (
               <span className="text-[11px] text-zinc-500">Custom logo</span>
