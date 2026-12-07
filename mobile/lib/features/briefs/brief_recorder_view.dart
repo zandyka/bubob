@@ -623,10 +623,14 @@ class _BriefRecorderViewState extends State<BriefRecorderView> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.psychology_outlined, size: 13, color: t.accent),
-                          const SizedBox(width: 4),
-                          Text(
-                            mem.title,
-                            style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textPrimary),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              mem.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: NexoText.mono.copyWith(fontSize: 10.5, color: NexoColors.textPrimary),
+                            ),
                           ),
                         ],
                       ),
