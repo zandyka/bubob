@@ -2265,29 +2265,18 @@ async function bootstrap(): Promise<void> {
   setInterval(async () => {
     try {
       notificationCenter.tick();
-      // Prayer heads-up (lead minutes before) and "it's time" notices, once each.
+      // Prayer reminder: announce only when the prayer time actually arrives (no 10-minute countdown).
       const prayer = currentPrayerState();
       if (prayer?.next) {
-        const { name, at } = prayer.next;
-        const left = at - Date.now();
-        const lead = (settings.prayer.leadMinutes || 10) * 60_000;
-        const headsKey = `${at}:heads`;
-        if (left > 0 && left <= lead && !prayerNotified.has(headsKey)) {
-          prayerNotified.add(headsKey);
-          notificationCenter.pushNotification({
-            title: `${PRAYER_LABEL[name]} ${Math.max(1, Math.round(left / 60_000))} menit lagi`,
-            body: `${prayer.label} · ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`,
-            source: 'system',
-          });
-        }
-        // Once a prayer's time passes, `next` moves on — announce the one we were waiting for.
+        const { at } = prayer.next;
+        // Once a prayer's time arrives, `next` rolls forward — announce the prayer that just arrived.
         if (lastPrayerNext && lastPrayerNext.at !== at && Date.now() - lastPrayerNext.at < 5 * 60_000) {
           const nowKey = `${lastPrayerNext.at}:now`;
           if (!prayerNotified.has(nowKey)) {
             prayerNotified.add(nowKey);
             notificationCenter.pushNotification({
-              title: `Waktu ${PRAYER_LABEL[lastPrayerNext.name]}`,
-              body: prayer.label,
+              title: `Waktu sholat ${PRAYER_LABEL[lastPrayerNext.name]} telah tiba`,
+              body: `${prayer.label} · ${new Date(lastPrayerNext.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`,
               source: 'system',
             });
           }

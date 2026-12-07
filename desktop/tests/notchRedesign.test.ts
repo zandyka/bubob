@@ -134,6 +134,23 @@ describe('notch live activity priority', () => {
     expect(formatUntil(now - 1, now)).toBe('now');
   });
 
+  it('shows prayer activity only after the prayer time arrives (no 10-minute countdown)', () => {
+    const asrAt = 1_700_000_000_000;
+    const prayer = {
+      label: 'Jakarta',
+      date: '2026-12-07',
+      times: { fajr: 0, sunrise: 0, dhuhr: 0, asr: asrAt, maghrib: asrAt + 3 * 3600_000, isha: 0 },
+      next: { name: 'asr' as const, at: asrAt },
+    };
+    // 8 minutes before Ashar: stay quiet (no countdown)
+    expect(resolveActivity(snap({ prayer }), asrAt - 8 * 60_000).kind).toBe('none');
+    // Right at arrival and 45s after: show arrived prayer
+    expect(resolveActivity(snap({ prayer }), asrAt)).toEqual({ kind: 'prayer', name: 'asr', startsAt: asrAt });
+    expect(resolveActivity(snap({ prayer }), asrAt + 45_000)).toEqual({ kind: 'prayer', name: 'asr', startsAt: asrAt });
+    // After 2-minute arrival window: clear back to none
+    expect(resolveActivity(snap({ prayer }), asrAt + 3 * 60_000).kind).toBe('none');
+  });
+
   it('maps activities to Bubob moods', () => {
     expect(moodForActivity({ kind: 'none' }, { hovered: false, sleeping: true })).toBe('sleepy');
     expect(moodForActivity({ kind: 'none' }, { hovered: true, sleeping: false })).toBe('happy');

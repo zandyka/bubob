@@ -148,7 +148,7 @@ export function DesignGallery() {
       preview: { snapshot: { ...quiet, appearance: { ...quiet.appearance, eyeStyle: 'pixel' } } },
     },
     {
-      title: 'Live activity — Maghrib soon',
+      title: 'Live activity — Sholat Maghrib telah tiba',
       h: 90,
       preview: {
         snapshot: {
@@ -156,8 +156,8 @@ export function DesignGallery() {
           prayer: {
             label: 'Jakarta',
             date: '2026-12-06',
-            times: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: Date.now() + 7 * 60_000, isha: 0 },
-            next: { name: 'maghrib', at: Date.now() + 7 * 60_000 },
+            times: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: Date.now() - 30_000, isha: 0 },
+            next: { name: 'isha', at: Date.now() + 75 * 60_000 },
           },
         },
       },

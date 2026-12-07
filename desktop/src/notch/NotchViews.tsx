@@ -141,7 +141,6 @@ export function useActivityEars({
     activity.kind === 'recording' ||
       activity.kind === 'call' ||
       activity.kind === 'event' ||
-      activity.kind === 'prayer' ||
       activity.kind === 'timer',
   );
 
@@ -227,13 +226,13 @@ export function useActivityEars({
     case 'prayer':
       return {
         left: (
-          <span className="flex items-center gap-1.5">
-            <Moon className="w-3.5 h-3.5 text-orange-400" {...ICON} />
-            <span className="text-[11px] text-zinc-300">{PRAYER_LABEL[activity.name]}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Moon className="w-3.5 h-3.5 text-orange-400 shrink-0" {...ICON} />
+            <span className="text-[11px] text-zinc-200 truncate">Sholat {PRAYER_LABEL[activity.name]}</span>
           </span>
         ),
         right: (
-          <span className="font-mono-num text-[11px] text-zinc-200">{formatUntil(activity.startsAt, now)}</span>
+          <span className="text-[11px] font-medium text-orange-300 shrink-0">Telah tiba</span>
         ),
       };
     case 'monev':

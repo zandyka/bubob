@@ -39,6 +39,23 @@ export type FaceMood =
   | 'alert';
 
 export const UPCOMING_WINDOW_MS = 10 * 60 * 1000;
+export const PRAYER_ARRIVAL_WINDOW_MS = 2 * 60 * 1000;
+const OBLIGATORY_PRAYERS: readonly PrayerName[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+
+/** Returns a prayer only when its time has actually arrived (within 2 minutes after arrival — no pre-countdown). */
+export function findArrivedPrayer(
+  prayer: HubSnapshot['prayer'],
+  now = Date.now(),
+): { name: PrayerName; startsAt: number } | null {
+  if (!prayer?.times) return null;
+  for (const name of OBLIGATORY_PRAYERS) {
+    const at = prayer.times[name];
+    if (at > 0 && now >= at && now - at <= PRAYER_ARRIVAL_WINDOW_MS) {
+      return { name, startsAt: at };
+    }
+  }
+  return null;
+}
 
 /** Next calendar event or reminder that starts within the heads-up window. */
 export function findUpcoming(
@@ -89,10 +106,10 @@ export function resolveActivity(snap: HubSnapshot, now = Date.now()): LiveActivi
   if (!modules || modules.upcomingEvents) {
     const upcoming = findUpcoming(snap.calendarEvents, snap.reminders, now);
     if (upcoming) return { kind: 'event', ...upcoming };
-    // Zenith-style: the next prayer rides beside the eyes in the last minutes before it.
-    const next = snap.prayer?.next;
-    if (next && next.at > now && next.at - now <= UPCOMING_WINDOW_MS) {
-      return { kind: 'prayer', name: next.name, startsAt: next.at };
+    // Show prayer pill only once the prayer time has arrived (no 10-minute countdown beforehand).
+    const arrivedPrayer = findArrivedPrayer(snap.prayer, now);
+    if (arrivedPrayer) {
+      return { kind: 'prayer', ...arrivedPrayer };
     }
   }
   // Timers you set yourself beat passive activity; the soonest one is shown.

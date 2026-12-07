@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrcpyPath: '',
   relay: { enabled: false, url: '', anonKey: '' },
   keepAwakeUntil: null,
-  prayer: { enabled: true, latitude: null, longitude: null, label: '', method: 'kemenag', leadMinutes: 10 },
+  prayer: { enabled: true, latitude: null, longitude: null, label: '', method: 'kemenag', leadMinutes: 0 },
   toolkit: { cleanUrls: true, pastePlainHotkey: true, commandBarHotkey: 'Alt+Space', privacyHotkey: 'Control+Alt+P' },
   islandOpacity: 0.78,
   idleThresholdSec: 90,
