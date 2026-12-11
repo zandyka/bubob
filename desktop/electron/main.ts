@@ -903,8 +903,21 @@ function createDynamicIslandWindow(): BrowserWindow {
   win.on('blur', () => {
     if (!lastNotchHovered) setMainWindowIgnoreMouse(true);
   });
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+    mainWindowMouseIgnored = true;
+    lastNotchHovered = false;
+  });
   loadRendererUrl(win);
   return win;
+}
+
+/** Returns the live notch window, recreating it cleanly if it was closed (e.g. via Alt+F4). */
+function ensureMainWindow(): BrowserWindow {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createDynamicIslandWindow();
+  }
+  return mainWindow;
 }
 
 function syncWidgetOverlayWindow(): void {
@@ -1105,11 +1118,15 @@ function createTrayIcon(): Tray {
       { label: 'Pair phone', click: () => openControlCenter('phone') },
       { type: 'separator' },
       {
-        label: mainWindow?.isVisible() ? 'Hide notch' : 'Show notch',
+        label: mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? 'Hide notch' : 'Show notch',
         click: () => {
-          if (!mainWindow) return;
-          if (mainWindow.isVisible()) mainWindow.hide();
-          else mainWindow.showInactive();
+          if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+            mainWindow.hide();
+          } else {
+            const win = ensureMainWindow();
+            win.showInactive();
+            pushSnapshotToUi();
+          }
         },
       },
       { label: 'Standby display', accelerator: 'Ctrl+Alt+L', click: () => setStandbyWindowActive() },
@@ -1234,7 +1251,9 @@ function setupIpc(): void {
     codingTracker.updateConfig(settings.trackedProcesses, settings.idleThresholdSec);
     aiTracker.updateSettings(settings);
     meetingNotes.updateSettings(settings);
-    mainWindow?.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver');
+    }
     if (settings.weatherCity !== prevCity) {
       void widgetData.refreshWeather(settings.weatherCity);
     }
@@ -1826,12 +1845,14 @@ function setupIpc(): void {
   ipcMain.handle('bubob:window:always-on-top', (_evt, enabled: boolean) => {
     settings.alwaysOnTop = enabled;
     storage.saveSettings(settings);
-    mainWindow?.setAlwaysOnTop(enabled, 'screen-saver');
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(enabled, 'screen-saver');
+    }
     return enabled;
   });
 
   ipcMain.handle('bubob:window:snap-top-center', () => {
-    if (!mainWindow) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
     const b = getTopCenterBounds();
     mainWindow.setPosition(b.x, b.y);
   });
@@ -2217,11 +2238,11 @@ async function bootstrap(): Promise<void> {
 
   // Global shortcuts: Ask Bubob (Alt+Shift+B & legacy Alt+Shift+N) and Global Mic Mute (Ctrl+Alt+M)
   const openAskOverlay = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.show();
-    mainWindow.focus();
+    const win = ensureMainWindow();
+    win.show();
+    win.focus();
     setMainWindowIgnoreMouse(false);
-    mainWindow.webContents.send('bubob:ui:open-ask');
+    win.webContents.send('bubob:ui:open-ask');
   };
   for (const accel of ['Alt+Shift+B', 'Alt+Shift+N']) {
     try { globalShortcut.register(accel, openAskOverlay); } catch { /* ignore */ }
@@ -2739,8 +2760,9 @@ if (galleryArg) {
     app.quit();
   } else {
     app.on('second-instance', (_evt, argv) => {
-      // Launching Bubob again = "show me the app": reveal the notch and open the Control Center.
-      if (mainWindow && !mainWindow.isVisible()) mainWindow.showInactive();
+      // Launching Bubob again = "show me the app": reveal (or recreate) the notch and open the Control Center.
+      const win = ensureMainWindow();
+      if (!win.isVisible()) win.showInactive();
       openControlCenter(sectionFromArgv(argv));
     });
     app.whenReady().then(() => void bootstrap());
