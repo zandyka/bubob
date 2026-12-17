@@ -36,10 +36,12 @@ export class PhoenixChannel {
   private ws: WebSocket | null = null;
   private ref = 0;
   private joinRef = '';
+  private pendingHeartbeatRef: string | null = null;
   private joined = false;
   private running = false;
   private attempt = 0;
   private heartbeat: NodeJS.Timeout | null = null;
+  private joinTimer: NodeJS.Timeout | null = null;
   private reconnect: NodeJS.Timeout | null = null;
   private readonly topic: string;
 
@@ -60,8 +62,11 @@ export class PhoenixChannel {
     this.running = false;
     if (this.reconnect) clearTimeout(this.reconnect);
     if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.joinTimer) clearTimeout(this.joinTimer);
     this.reconnect = null;
     this.heartbeat = null;
+    this.joinTimer = null;
+    this.pendingHeartbeatRef = null;
     const ws = this.ws;
     this.ws = null;
     try {
@@ -99,6 +104,7 @@ export class PhoenixChannel {
 
     ws.on('open', () => {
       if (ws !== this.ws) return;
+      this.pendingHeartbeatRef = null;
       ws.send(
         JSON.stringify({
           topic: this.topic,
@@ -111,10 +117,22 @@ export class PhoenixChannel {
           },
         }),
       );
+      if (this.joinTimer) clearTimeout(this.joinTimer);
+      this.joinTimer = setTimeout(() => {
+        if (ws === this.ws && !this.joined) this.lost(ws, 'join timed out');
+      }, 12_000);
       if (this.heartbeat) clearInterval(this.heartbeat);
       this.heartbeat = setInterval(() => {
+        if (ws !== this.ws) return;
+        if (this.pendingHeartbeatRef !== null) {
+          // Previous heartbeat never received phx_reply — tear down zombie half-open TCP socket.
+          this.lost(ws, 'heartbeat timeout');
+          return;
+        }
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: this.nextRef() }));
+          const hbRef = this.nextRef();
+          this.pendingHeartbeatRef = hbRef;
+          ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: hbRef }));
         }
       }, this.opts.heartbeatMs ?? 25_000);
     });
@@ -133,6 +151,12 @@ export class PhoenixChannel {
     } catch {
       return;
     }
+    if (frame.topic === 'phoenix' && frame.event === 'phx_reply') {
+      if (this.pendingHeartbeatRef && frame.ref === this.pendingHeartbeatRef) {
+        this.pendingHeartbeatRef = null;
+      }
+      return;
+    }
     if (frame.topic !== this.topic) return;
     switch (frame.event) {
       case 'phx_reply':
@@ -140,6 +164,10 @@ export class PhoenixChannel {
         if (frame.payload?.status === 'ok') {
           this.joined = true;
           this.attempt = 0;
+          if (this.joinTimer) {
+            clearTimeout(this.joinTimer);
+            this.joinTimer = null;
+          }
           this.opts.onEvent({ kind: 'joined' });
         } else if (this.ws) {
           this.lost(this.ws, frame.payload?.response?.reason ?? 'join refused');
@@ -170,7 +198,10 @@ export class PhoenixChannel {
       // ignore
     }
     if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.joinTimer) clearTimeout(this.joinTimer);
     this.heartbeat = null;
+    this.joinTimer = null;
+    this.pendingHeartbeatRef = null;
     if (this.joined) {
       this.joined = false;
     }

@@ -268,12 +268,17 @@ export class RelayService {
   private sendBody(body: Record<string, unknown>): boolean {
     const s = this.secrets;
     if (!s || !this.channel?.isJoined) return false;
-    let sealed = seal(s.key, envelope('pc', body), 'live');
-    if (sealed.length > MAX_SEALED) {
-      sealed = seal(s.key, envelope('pc', stripLargeStrings(body, 16_000)), 'live');
-      if (sealed.length > MAX_SEALED) return false;
+    try {
+      let sealed = seal(s.key, envelope('pc', body), 'live');
+      if (sealed.length > MAX_SEALED) {
+        sealed = seal(s.key, envelope('pc', stripLargeStrings(body, 16_000)), 'live');
+        if (sealed.length > MAX_SEALED) return false;
+      }
+      return this.channel.send(sealed);
+    } catch (err) {
+      this.setStatus({ error: `Relay encryption error: ${err instanceof Error ? err.message : String(err)}` });
+      return false;
     }
-    return this.channel.send(sealed);
   }
 
   private enqueue(payload: string): void {
@@ -326,8 +331,8 @@ export class RelayService {
     const s = this.secrets;
     if (!s || !cfg.url || !cfg.anonKey) return;
     const id = boxId(s.pairId, 'pc');
-    const sealed = seal(s.key, envelope('pc', { online, pcName: this.deps.pcName(), at: this.now() }), `box/${id}`);
     try {
+      const sealed = seal(s.key, envelope('pc', { online, pcName: this.deps.pcName(), at: this.now() }), `box/${id}`);
       const fetchFn = this.deps.fetchFn ?? fetch;
       const res = await fetchFn(`${cfg.url}/rest/v1/rpc/bubob_put`, {
         method: 'POST',

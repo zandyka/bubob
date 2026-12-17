@@ -98,6 +98,7 @@ export interface ApiServerDeps {
   onPhoneScreenshotBuffer?: (buf: Buffer, name?: string, mimeType?: string) => { item: unknown; copied: boolean };
   onStandbyToggle?: (active?: boolean) => boolean;
   getSnapshot: () => HubSnapshot;
+  getRelayQrFields?: () => { u: string; a: string; p: string; k: string } | null;
   onAudioUpdated?: (audio: AudioState) => void;
   onMicUpdated?: (mic: MicState) => void;
   onVoiceStateChanged?: (voice: VoiceIntercomState) => void;
@@ -879,6 +880,11 @@ export class RemoteApiServer {
 
     this.app.get('/api/snapshot', (_req, res) => {
       res.json(this.deps.getSnapshot());
+    });
+
+    // Lets an already-paired phone on LAN automatically learn or refresh the PC's Supabase Relay config.
+    this.app.get('/api/relay-config', (_req, res) => {
+      res.json({ relay: this.deps.getRelayQrFields?.() ?? null });
     });
 
     // --- Antigravity Quota Calibration & Budget ---

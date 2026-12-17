@@ -2163,6 +2163,7 @@ async function bootstrap(): Promise<void> {
     },
     onStandbyToggle: (active) => setStandbyWindowActive(active),
     getSnapshot: () => buildSnapshot(),
+    getRelayQrFields: () => relay?.qrFields() ?? null,
     onAudioUpdated: (audio) => {
       sendHud(diffAudioHud(latestAudio, audio));
       latestAudio = audio;
@@ -2285,6 +2286,13 @@ async function bootstrap(): Promise<void> {
       }
       mainWindow.showInactive();
       pushSnapshotToUi();
+    }
+  });
+
+  // Refresh the Supabase Relay socket after laptop sleep/wake so half-open sockets never linger.
+  powerMonitor.on('resume', () => {
+    if (settings.relay.enabled) {
+      setTimeout(() => relay?.restart(), 1500);
     }
   });
 

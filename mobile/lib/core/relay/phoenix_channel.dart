@@ -63,6 +63,7 @@ class PhoenixChannel implements RelayTransport {
   StreamSubscription<dynamic>? _sub;
   int _ref = 0;
   String _joinRef = '';
+  String? _pendingHeartbeatRef;
   bool _joined = false;
   bool _running = false;
   int _attempt = 0;
@@ -107,6 +108,7 @@ class PhoenixChannel implements RelayTransport {
     _heartbeat = null;
     _joinTimer?.cancel();
     _joinTimer = null;
+    _pendingHeartbeatRef = null;
     final ws = _ws;
     _ws = null;
     _sub?.cancel();
@@ -190,11 +192,18 @@ class PhoenixChannel implements RelayTransport {
     _joinTimer = Timer(joinTimeout, () {
       if (!_joined) _lost(ws, 'join timed out');
     });
+    _pendingHeartbeatRef = null;
     _heartbeat?.cancel();
     _heartbeat = Timer.periodic(heartbeatEvery, (_) {
       if (!identical(ws, _ws)) return;
+      if (_pendingHeartbeatRef != null) {
+        _lost(ws, 'heartbeat timeout');
+        return;
+      }
       try {
-        ws.sink.add(jsonEncode({'topic': 'phoenix', 'event': 'heartbeat', 'payload': {}, 'ref': _nextRef()}));
+        final hbRef = _nextRef();
+        _pendingHeartbeatRef = hbRef;
+        ws.sink.add(jsonEncode({'topic': 'phoenix', 'event': 'heartbeat', 'payload': {}, 'ref': hbRef}));
       } catch (_) {}
     });
   }
@@ -206,7 +215,14 @@ class PhoenixChannel implements RelayTransport {
     } catch (_) {
       return;
     }
-    if (frame is! Map || frame['topic'] != _topic) return;
+    if (frame is! Map) return;
+    if (frame['topic'] == 'phoenix' && frame['event'] == 'phx_reply') {
+      if (_pendingHeartbeatRef != null && frame['ref']?.toString() == _pendingHeartbeatRef) {
+        _pendingHeartbeatRef = null;
+      }
+      return;
+    }
+    if (frame['topic'] != _topic) return;
     final payload = frame['payload'];
     switch (frame['event']) {
       case 'phx_reply':
@@ -253,6 +269,7 @@ class PhoenixChannel implements RelayTransport {
     _heartbeat = null;
     _joinTimer?.cancel();
     _joinTimer = null;
+    _pendingHeartbeatRef = null;
     _joined = false;
     onEvent(RelayChannelEvent(RelayChannelEventKind.disconnected, reason: reason));
     _scheduleReconnect();

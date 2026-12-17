@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import zlib from 'zlib';
+import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
 
 /**
  * Bubob Relay v1 — end-to-end sealing for the internet relay (no Tailscale needed).
@@ -60,11 +61,11 @@ export function boxId(pairId: Buffer, who: RelaySender): string {
 
 export function seal<B>(key: Buffer, envelope: RelayEnvelope<B>, purpose: string): string {
   const nonce = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 });
   const plain = zlib.deflateSync(Buffer.from(JSON.stringify(envelope), 'utf8'));
-  cipher.setAAD(Buffer.from(AAD_PREFIX + purpose, 'utf8'), { plaintextLength: plain.length });
-  const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
-  return Buffer.concat([nonce, ct, cipher.getAuthTag()]).toString('base64');
+  const aad = Buffer.from(AAD_PREFIX + purpose, 'utf8');
+  // Use @noble/ciphers RFC 8439 ChaCha20-Poly1305: Electron's BoringSSL omits chacha20-poly1305 from node:crypto.
+  const sealedBytes = chacha20poly1305(key, nonce, aad).encrypt(plain);
+  return Buffer.concat([nonce, Buffer.from(sealedBytes)]).toString('base64');
 }
 
 /** Returns null for anything that fails authentication or doesn't parse. */
@@ -73,13 +74,10 @@ export function open<B = unknown>(key: Buffer, sealed: string, purpose: string):
     const raw = Buffer.from(sealed, 'base64');
     if (raw.length < 12 + 16 + 1) return null;
     const nonce = raw.subarray(0, 12);
-    const tag = raw.subarray(raw.length - 16);
-    const ct = raw.subarray(12, raw.length - 16);
-    const decipher = crypto.createDecipheriv('chacha20-poly1305', key, nonce, { authTagLength: 16 });
-    decipher.setAAD(Buffer.from(AAD_PREFIX + purpose, 'utf8'), { plaintextLength: ct.length });
-    decipher.setAuthTag(tag);
-    const plain = Buffer.concat([decipher.update(ct), decipher.final()]);
-    const env = JSON.parse(zlib.inflateSync(plain).toString('utf8')) as RelayEnvelope<B>;
+    const bodyWithTag = raw.subarray(12);
+    const aad = Buffer.from(AAD_PREFIX + purpose, 'utf8');
+    const plain = chacha20poly1305(key, nonce, aad).decrypt(bodyWithTag);
+    const env = JSON.parse(zlib.inflateSync(Buffer.from(plain)).toString('utf8')) as RelayEnvelope<B>;
     if (typeof env?.id !== 'string' || typeof env.at !== 'number' || (env.from !== 'pc' && env.from !== 'phone')) return null;
     return env;
   } catch {

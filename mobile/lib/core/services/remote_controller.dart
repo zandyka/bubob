@@ -461,7 +461,7 @@ class RemoteController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> connect() async {
+  Future<void> connect({bool backgroundProbe = false}) async {
     final prof = _profile;
     if (prof == null || _disposed) return;
     final gen = ++_connectGen;
@@ -477,20 +477,59 @@ class RemoteController extends ChangeNotifier {
     WebSocketChannel? connectedChannel;
     String? activeHost;
 
-    for (final candidate in candidates) {
-      if (_disposed || gen != _connectGen) return;
-      WebSocketChannel? attempt;
-      try {
-        final wsUrl = buildBubobWsUrl(candidate, prof.port, prof.token);
-        attempt = WebSocketChannel.connect(Uri.parse(wsUrl));
-        await attempt.ready.timeout(Duration(seconds: candidates.length > 1 ? 4 : 5));
-        connectedChannel = attempt;
-        activeHost = candidate;
-        break;
-      } catch (_) {
+    // When Supabase Relay is configured, race LAN candidates with a snappy 2.5s budget so
+    // switching from Wi-Fi to mobile data fails over to the internet relay within ~2.5s.
+    final dialTimeout = prof.relay != null
+        ? const Duration(milliseconds: 2500)
+        : Duration(seconds: candidates.length > 1 ? 4 : 5);
+
+    if (candidates.length > 1 && prof.relay != null) {
+      final winner = Completer<(WebSocketChannel, String)?>();
+      var remaining = candidates.length;
+      for (final candidate in candidates) {
+        unawaited(() async {
+          WebSocketChannel? attempt;
+          try {
+            final wsUrl = buildBubobWsUrl(candidate, prof.port, prof.token);
+            attempt = WebSocketChannel.connect(Uri.parse(wsUrl));
+            await attempt.ready.timeout(dialTimeout);
+            if (!winner.isCompleted && !_disposed && gen == _connectGen) {
+              winner.complete((attempt, candidate));
+              return;
+            }
+          } catch (_) {
+            // Fall through to cleanup
+          }
+          try {
+            attempt?.sink.close();
+          } catch (_) {}
+          remaining--;
+          if (remaining == 0 && !winner.isCompleted) {
+            winner.complete(null);
+          }
+        }());
+      }
+      final res = await winner.future;
+      if (res != null) {
+        connectedChannel = res.$1;
+        activeHost = res.$2;
+      }
+    } else {
+      for (final candidate in candidates) {
+        if (_disposed || gen != _connectGen) return;
+        WebSocketChannel? attempt;
         try {
-          attempt?.sink.close();
-        } catch (_) {}
+          final wsUrl = buildBubobWsUrl(candidate, prof.port, prof.token);
+          attempt = WebSocketChannel.connect(Uri.parse(wsUrl));
+          await attempt.ready.timeout(dialTimeout);
+          connectedChannel = attempt;
+          activeHost = candidate;
+          break;
+        } catch (_) {
+          try {
+            attempt?.sink.close();
+          } catch (_) {}
+        }
       }
     }
 
@@ -521,6 +560,10 @@ class RemoteController extends ChangeNotifier {
       _connecting = false;
       _lastError = null;
       notifyListeners();
+
+      // Silently pull/update Supabase Relay credentials over LAN so already-paired phones
+      // work off Wi-Fi without needing to unpair and rescan the QR.
+      unawaited(_syncRelayConfigFromLan(activeHost, _profile ?? prof));
 
       _wsSub = connectedChannel.stream.listen(
         _handleWsMessage,
@@ -558,7 +601,7 @@ class RemoteController extends ChangeNotifier {
       }
     } else if (prof.relay != null) {
       // No direct route: carry on over the internet relay (keeps probing direct every 30s).
-      _startRelay(prof);
+      _startRelay(prof, forceRestart: !backgroundProbe && _relay != null && !_relay!.isReady);
     } else {
       _connected = false;
       _connecting = false;
@@ -568,13 +611,56 @@ class RemoteController extends ChangeNotifier {
     }
   }
 
+  Future<void> _syncRelayConfigFromLan(String activeHost, PcProfile prof) async {
+    try {
+      final base = buildBubobHttpBase(activeHost, prof.port);
+      final res = await http
+          .get(
+            Uri.parse('$base/api/relay-config'),
+            headers: {'Authorization': 'Bearer ${prof.token}'},
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode != 200 || _disposed) return;
+      final decoded = jsonDecode(res.body);
+      if (decoded is! Map) return;
+      final fresh = RelayConfig.tryParse(decoded['relay']);
+      final current = _profile;
+      if (current == null || current.token != prof.token) return;
+      final prev = current.relay;
+      final changed = (fresh?.url != prev?.url) ||
+          (fresh?.anonKey != prev?.anonKey) ||
+          (fresh?.pairId != prev?.pairId) ||
+          (fresh?.key != prev?.key);
+      if (!changed) return;
+      final updated = PcProfile(
+        host: current.host,
+        port: current.port,
+        token: current.token,
+        pcName: current.pcName,
+        fallbackHosts: current.fallbackHosts,
+        relay: fresh,
+      );
+      _profile = updated;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_profileKey, jsonEncode(updated.toJson()));
+      _safeNotify();
+    } catch (_) {
+      // Older desktop without /api/relay-config or transient LAN error — ignore cleanly.
+    }
+  }
+
   // --- Bubob Relay transport ---
 
-  void _startRelay(PcProfile prof) {
+  void _startRelay(PcProfile prof, {bool forceRestart = false}) {
     final cfg = prof.relay;
     if (cfg == null || _disposed) return;
     _startDirectProbe();
-    if (_relay != null) return; // already running; it rejoins on its own
+    if (_relay != null) {
+      if (!forceRestart) return; // already running; it rejoins on its own
+      final old = _relay;
+      _relay = null;
+      if (old != null) unawaited(old.stop(sayBye: false));
+    }
     _viaRelay = true;
     _connected = false;
     _connecting = true;
@@ -611,7 +697,7 @@ class RemoteController extends ChangeNotifier {
     if (_directProbeTimer != null) return;
     _directProbeTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (_disposed || !_viaRelay || !_foreground || _profile == null) return;
-      unawaited(connect());
+      unawaited(connect(backgroundProbe: true));
     });
   }
 
