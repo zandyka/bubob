@@ -97,8 +97,8 @@ enum MonevDayStatus {
 }
 
 MonevDayStatus monevDayStatus(MonevBridgeState monev, DateTime now) {
-  if (!monev.connected) return MonevDayStatus.helperOffline;
   if (monev.submittedToday) return MonevDayStatus.submitted;
+  if (!monev.connected) return MonevDayStatus.helperOffline;
   if (!isMonevWorkingDay(now)) return MonevDayStatus.dayOff;
   return now.hour * 60 + now.minute >= monevReminderStartMinute(monev) ? MonevDayStatus.due : MonevDayStatus.pending;
 }

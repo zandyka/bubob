@@ -67,17 +67,21 @@ class _MonevPageState extends State<MonevPage> {
       children: [
         const SizedBox(height: BubobSpace.s),
         NoticeBanner(
-          tone: monev.connected ? (monev.submittedToday ? NoticeTone.success : NoticeTone.warning) : NoticeTone.info,
-          icon: monev.connected
-              ? (monev.submittedToday ? Icons.check_circle_outline_rounded : Icons.edit_note_rounded)
-              : Icons.extension_off_outlined,
-          title: monev.connected
-              ? (monev.submittedToday ? 'Sudah absen hari ini' : 'Belum absen hari ini')
-              : 'Monev Helper is offline',
-          message: monev.connected
-              ? 'Reminder ${monev.todayReminderTime} · Auto-isi darurat '
-                  '${monev.autoFallbackEnabled ? monev.autoFallbackTime : 'off'}'
-              : 'Open Chrome on the PC and reload the Monev Helper extension in chrome://extensions.',
+          tone: monev.submittedToday
+              ? NoticeTone.success
+              : (monev.connected ? NoticeTone.warning : NoticeTone.info),
+          icon: monev.submittedToday
+              ? Icons.check_circle_outline_rounded
+              : (monev.connected ? Icons.edit_note_rounded : Icons.extension_off_outlined),
+          title: monev.submittedToday
+              ? 'Sudah absen hari ini'
+              : (monev.connected ? 'Belum absen hari ini' : 'Monev Helper is offline'),
+          message: monev.submittedToday
+              ? 'Notifikasi pengingat Monev dimatikan sampai besok.'
+              : monev.connected
+                  ? 'Reminder ${monev.todayReminderTime} · Auto-isi darurat '
+                      '${monev.autoFallbackEnabled ? monev.autoFallbackTime : 'off'}'
+                  : 'Open Chrome on the PC and reload the Monev Helper extension in chrome://extensions.',
         ),
         const SectionHeader('Catatan kegiatan hari ini'),
         TextField(
@@ -148,6 +152,22 @@ class _MonevPageState extends State<MonevPage> {
         const SectionHeader('Aksi cepat'),
         BubobGroup(
           children: [
+            BubobRow(
+              icon: monev.submittedToday ? Icons.undo_rounded : Icons.check_circle_outline_rounded,
+              iconColor: monev.submittedToday ? NexoColors.textSecondary : NexoColors.success,
+              title: monev.submittedToday ? 'Batalkan tanda sudah absen' : 'Tandai sudah absen hari ini',
+              subtitle: monev.submittedToday
+                  ? 'Aktifkan kembali pengingat Monev hari ini.'
+                  : 'Hilangkan notifikasi Monev di PC & HP sampai besok.',
+              onTap: busy
+                  ? null
+                  : () => _exec(
+                        monev.submittedToday ? 'unmark_submitted_today' : 'mark_submitted_today',
+                        success: monev.submittedToday
+                            ? 'Tanda sudah absen dibatalkan'
+                            : 'Monev ditandai sudah absen hari ini',
+                      ),
+            ),
             BubobRow(
               icon: Icons.open_in_browser_rounded,
               title: 'Buka tab Monev',

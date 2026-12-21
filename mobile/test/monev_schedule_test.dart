@@ -30,6 +30,10 @@ void main() {
       monevDayStatus(const MonevBridgeState(connected: true, submittedToday: true), mon),
       MonevDayStatus.submitted,
     );
+    expect(
+      monevDayStatus(const MonevBridgeState(connected: false, submittedToday: true), mon),
+      MonevDayStatus.submitted,
+    );
     expect(monevDayStatus(open, DateTime(2026, 12, 6, 18, 0)), MonevDayStatus.dayOff);
     expect(monevDayStatus(open, DateTime(2026, 12, 7, 10, 0)), MonevDayStatus.pending);
     expect(monevDayStatus(open, mon), MonevDayStatus.due);

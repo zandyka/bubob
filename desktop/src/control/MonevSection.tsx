@@ -1,5 +1,5 @@
 import React from 'react';
-import { BellRing, ExternalLink, FileText, PanelTopOpen, Sparkles, TimerReset, Wand2 } from 'lucide-react';
+import { BellRing, CheckCircle2, ExternalLink, FileText, PanelTopOpen, RotateCcw, Sparkles, TimerReset, Wand2 } from 'lucide-react';
 import type { MonevBridgeState } from '../../shared/types';
 import { monevStatus, useMonev, type MonevAction } from '../notch/MonevCard';
 import { monevQuietReason } from '../../shared/monevSchedule';
@@ -106,6 +106,40 @@ export function MonevSection({ monev }: { monev: MonevBridgeState }) {
       {message && (
         <div className={`text-[13px] ${message.error ? 'text-red-300' : 'text-emerald-300'}`}>{message.text}</div>
       )}
+
+      <div className="rounded-2xl bg-white/[0.03] ring-1 ring-inset ring-white/[0.06] px-4 py-3.5 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="text-[13.5px] font-semibold text-zinc-100">
+            {monev.submittedToday ? 'Monev hari ini sudah ditandai selesai' : 'Sudah mengisi Monev hari ini?'}
+          </div>
+          <div className="mt-0.5 text-[12px] text-zinc-500">
+            {monev.submittedToday
+              ? 'Notifikasi pengingat di notch & HP dinonaktifkan sampai besok.'
+              : 'Klik tombol ini untuk menghilangkan notifikasi Monev hari ini walau extension belum mendeteksi.'}
+          </div>
+        </div>
+        {monev.submittedToday ? (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void run('unmark_submitted_today', 'Tanda absen hari ini dibatalkan.')}
+            className="h-8 px-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] text-[12px] font-medium text-zinc-200 inline-flex items-center gap-1.5 shrink-0 disabled:opacity-45 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.7} />
+            {busy === 'unmark_submitted_today' ? 'Memproses…' : 'Batalkan'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => void run('mark_submitted_today', 'Monev ditandai sudah absen hari ini.')}
+            className="h-8 px-4 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 ring-1 ring-inset ring-emerald-400/35 text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-45 transition-colors"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.8} />
+            {busy === 'mark_submitted_today' ? 'Menyimpan…' : 'Sudah absen'}
+          </button>
+        )}
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
         {ACTIONS.map((a) => (

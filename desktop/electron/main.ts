@@ -583,6 +583,10 @@ function commandActions(): CommandAction[] {
       await monevBridge.sendCommand('generate_ai_and_fill', {});
       return 'Monev report drafted';
     }),
+    b('monev-done', 'Tandai Monev sudah absen', 'monev absen selesai hadir done', 'clipboard-check', async () => {
+      await monevBridge.sendCommand('mark_submitted_today', {});
+      return 'Monev ditandai sudah absen hari ini';
+    }),
     b('control', 'Open Control Center', 'settings bubob', 'settings', () => openControlCenter()),
     b('agents', 'AI agents', 'claude codex gemini antigravity', 'bot', () => openControlCenter('agents')),
     b('ports', 'Ports and processes', 'dev server localhost kill', 'plug', () => openControlCenter('system')),
@@ -1982,7 +1986,7 @@ async function bootstrap(): Promise<void> {
   monevBridge = new MonevBridgeService((monevState) => {
     pushSnapshotToUi();
     apiServer?.broadcast('monev', monevState);
-  });
+  }, storage.getDataDir());
 
   pomodoro = new PomodoroService((state) => {
     pushSnapshotToUi();

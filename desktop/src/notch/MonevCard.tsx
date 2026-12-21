@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, ExternalLink, Sparkles } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, ExternalLink, Sparkles } from 'lucide-react';
 import type { MonevBridgeState } from '../../shared/types';
 import { isMonevReminderWindow, isMonevWorkingDay, monevQuietReason } from '../../shared/monevSchedule';
 
@@ -11,11 +11,13 @@ export type MonevAction =
   | 'auto_fallback_now'
   | 'toggle_fallback'
   | 'test_alert'
-  | 'get_status';
+  | 'get_status'
+  | 'mark_submitted_today'
+  | 'unmark_submitted_today';
 
 export function monevStatus(m: MonevBridgeState, now = Date.now()): { text: string; tone: 'ok' | 'due' | 'off' | 'idle' } {
+  if (m.submittedToday) return { text: 'Sudah absen hari ini', tone: 'ok' };
   if (!m.connected) return { text: 'Helper offline — open Chrome', tone: 'off' };
-  if (m.submittedToday) return { text: 'Submitted today', tone: 'ok' };
   if (!isMonevWorkingDay(new Date(now))) {
     return { text: monevQuietReason(now) ?? 'Nonaktif (libur)', tone: 'idle' };
   }
@@ -67,12 +69,24 @@ export function MonevStrip({ monev }: { monev: MonevBridgeState }) {
             <span className="truncate">{message ? message.text : status.text}</span>
           </div>
         </div>
+        {!monev.submittedToday && (
+          <button
+            type="button"
+            title="Tandai sudah absen hari ini (hilangkan notif)"
+            disabled={busy !== null}
+            onClick={() => void run('mark_submitted_today', 'Ditandai sudah absen hari ini')}
+            className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 ring-1 ring-inset ring-emerald-400/30 text-[11.5px] font-semibold inline-flex items-center gap-1 disabled:opacity-60 active:scale-95 transition-[transform,background-color] duration-150 shrink-0"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.8} />
+            {busy === 'mark_submitted_today' ? 'Menyimpan…' : 'Sudah absen'}
+          </button>
+        )}
         {monev.connected && !monev.submittedToday && (
           <button
             type="button"
             disabled={busy !== null}
             onClick={() => void run('generate_ai_and_fill', 'Report drafted — check the Monev tab')}
-            className="h-7 px-3 rounded-full bg-zinc-100 hover:bg-white text-zinc-950 text-[11.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 active:scale-95 transition-[transform,background-color] duration-150"
+            className="h-7 px-3 rounded-full bg-zinc-100 hover:bg-white text-zinc-950 text-[11.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 active:scale-95 transition-[transform,background-color] duration-150 shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5" strokeWidth={1.8} />
             {busy === 'generate_ai_and_fill' ? 'Writing…' : 'Fill with AI'}

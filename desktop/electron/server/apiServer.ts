@@ -724,6 +724,8 @@ export class RemoteApiServer {
             'auto_fallback_now',
             'toggle_fallback',
             'test_alert',
+            'mark_submitted_today',
+            'unmark_submitted_today',
           ]),
           payload: z.record(z.unknown()).optional(),
         })

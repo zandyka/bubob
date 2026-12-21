@@ -275,6 +275,20 @@ class _PulseMonevCardState extends State<PulseMonevCard> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: BubobSpace.s),
+                    BubobButton.secondary(
+                      expand: true,
+                      compact: true,
+                      label: 'Sudah absen hari ini',
+                      icon: Icons.check_circle_outline_rounded,
+                      busy: _running == 'mark_submitted_today',
+                      onPressed: !busy
+                          ? () => _exec(
+                                'mark_submitted_today',
+                                success: 'Monev ditandai sudah absen — notif hari ini dimatikan',
+                              )
+                          : null,
+                    ),
                   ],
                 ],
               ),
