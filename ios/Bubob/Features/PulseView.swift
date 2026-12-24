@@ -5,6 +5,13 @@ struct PulseView: View {
     let preset: BubobThemePreset
     let onOpenHub: () -> Void
 
+    @State private var showCalibrateQuota = false
+    @State private var quotaPercentInput = 100.0
+    @State private var monevNotes = ""
+    @State private var showAddReminder = false
+    @State private var reminderTitle = ""
+    @State private var reminderMinutes = 30
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -58,12 +65,37 @@ struct PulseView: View {
                     }
                 }
 
+                // Active Shutdown / Power Timer Banner
+                if ctrl.snapshot.shutdownTimer.active {
+                    HStack(spacing: 10) {
+                        Image(systemName: "power.circle.fill")
+                            .font(.title3)
+                            .foregroundColor(.red)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Jadwal \((ctrl.snapshot.shutdownTimer.action ?? "Power").capitalized)")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundColor(.white)
+                            Text("Sisa \(formatClock(ctrl.snapshot.shutdownTimer.remainingSec))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(.white.opacity(0.7))
+                        }
+                        Spacer()
+                        Button("Batal") {
+                            Task { await ctrl.cancelPowerTimer() }
+                        }
+                        .font(.caption.weight(.bold))
+                        .buttonStyle(.bordered)
+                        .tint(.red)
+                    }
+                    .glassCard(borderColor: Color.red.opacity(0.45))
+                }
+
                 // Now Playing + Synced Lyrics
                 if ctrl.snapshot.media.active {
                     nowPlayingCard
                 }
 
-                // Coding + Antigravity Quota Metrics Grid
+                // Coding + Antigravity Quota Metrics Grid (Tap Antigravity to calibrate!)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Coding & WakaTime", systemImage: "chevron.left.forwardslash.chevron.right")
@@ -80,34 +112,77 @@ struct PulseView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .glassCard()
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Antigravity 5h", systemImage: "sparkles")
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(.white.opacity(0.65))
-                        Text("\(ctrl.snapshot.ai.antigravityQuota.remainingPercent)%")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
-                        Text(ctrl.snapshot.ai.antigravityQuota.resetInMinutes > 0
-                             ? "Reset \(ctrl.snapshot.ai.antigravityQuota.resetInMinutes)m"
-                             : "Kuota penuh")
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.6))
+                    Button {
+                        quotaPercentInput = Double(ctrl.snapshot.ai.antigravityQuota.remainingPercent)
+                        showCalibrateQuota = true
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Label("Antigravity 5h", systemImage: "sparkles")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.white.opacity(0.65))
+                                Spacer()
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.caption2)
+                                    .foregroundColor(.white.opacity(0.4))
+                            }
+                            Text("\(ctrl.snapshot.ai.antigravityQuota.remainingPercent)%")
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                            Text(ctrl.snapshot.ai.antigravityQuota.resetInMinutes > 0
+                                 ? "Reset \(ctrl.snapshot.ai.antigravityQuota.resetInMinutes)m"
+                                 : "Kuota penuh")
+                                .font(.caption2)
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassCard()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .glassCard()
                 }
 
                 // PC Telemetry Strip
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     telemetryPill("CPU", "\(Int(ctrl.snapshot.telemetry.cpuPercent))%", "cpu")
                     telemetryPill("RAM", String(format: "%.1fG", ctrl.snapshot.telemetry.ramUsedGb), "memorychip")
                     if ctrl.snapshot.telemetry.hasBattery {
                         telemetryPill("BAT", "\(ctrl.snapshot.telemetry.batteryPercent)%", ctrl.snapshot.telemetry.isCharging ? "battery.100.bolt" : "battery.75")
+                    } else {
+                        telemetryPill("NET", formatNet(ctrl.snapshot.telemetry.netDownKbps), "arrow.down.circle")
                     }
                 }
 
-                // Monev Card (with Sudah Absen button!)
+                // Active PC Downloads
+                if !ctrl.snapshot.downloads.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Download Aktif di PC", systemImage: "arrow.down.circle.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(preset.accentLight)
+                        ForEach(ctrl.snapshot.downloads.prefix(4)) { dl in
+                            HStack {
+                                Text(dl.name)
+                                    .font(.caption)
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(ByteCountFormatter.string(fromByteCount: dl.sizeBytes, countStyle: .file))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
+                        }
+                    }
+                    .glassCard()
+                }
+
+                // Prayer Times Card
+                if let prayer = ctrl.snapshot.prayer {
+                    prayerCard(prayer)
+                }
+
+                // Monev Card (with optional AI notes & Sudah Absen button!)
                 monevCard
+
+                // Reminders Card
+                remindersCard
 
                 // Quick Brief Card
                 HStack(spacing: 12) {
@@ -141,6 +216,155 @@ struct PulseView: View {
         .refreshable {
             await ctrl.refreshSnapshot()
         }
+        .sheet(isPresented: $showCalibrateQuota) {
+            NavigationStack {
+                VStack(spacing: 20) {
+                    Text("Kalibrasi Kuota Antigravity 5 Jam")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                    Text("\(Int(quotaPercentInput))%")
+                        .font(.system(size: 42, weight: .bold, design: .rounded))
+                        .foregroundColor(preset.accent)
+                    Slider(value: $quotaPercentInput, in: 0...100, step: 5)
+                        .tint(preset.accent)
+                    Button("Simpan ke PC") {
+                        showCalibrateQuota = false
+                        Task { await ctrl.calibrateAntigravityQuota(remainingPercent: quotaPercentInput) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(preset.accent)
+                    Spacer()
+                }
+                .padding(24)
+                .background(preset.bg.ignoresSafeArea())
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Tutup") { showCalibrateQuota = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private func prayerCard(_ prayer: PrayerTimesState) -> some View {
+        let keys = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: "moon.stars.fill")
+                    .foregroundColor(preset.accentLight)
+                Text("Jadwal Sholat\(prayer.label.isEmpty ? "" : " · \(prayer.label)")")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(.white)
+                Spacer()
+                if let nxt = prayer.next {
+                    Text("\(PrayerTimesState.labelIndo(nxt.name)) \(PrayerTimesState.formatTime(nxt.atMs))")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundColor(preset.accent)
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(keys, id: \.self) { id in
+                    let isNext = prayer.next?.name == id
+                    VStack(spacing: 3) {
+                        Text(PrayerTimesState.labelIndo(id))
+                            .font(.caption2)
+                            .foregroundColor(isNext ? preset.accentLight : .white.opacity(0.6))
+                        Text(prayer.times[id].map(PrayerTimesState.formatTime) ?? "--:--")
+                            .font(.caption.weight(isNext ? .bold : .semibold).monospacedDigit())
+                            .foregroundColor(isNext ? .white : .white.opacity(0.85))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(isNext ? preset.accent.opacity(0.18) : Color.white.opacity(0.04))
+                    .cornerRadius(9)
+                }
+            }
+        }
+        .glassCard()
+    }
+
+    private var remindersCard: some View {
+        let activeReminders = ctrl.snapshot.reminders.filter { !$0.done }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Pengingat PC", systemImage: "bell.badge.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Button {
+                    withAnimation { showAddReminder.toggle() }
+                } label: {
+                    Image(systemName: showAddReminder ? "xmark" : "plus")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(6)
+                        .background(Color.white.opacity(0.1))
+                        .clipShape(Circle())
+                }
+            }
+
+            if showAddReminder {
+                VStack(spacing: 8) {
+                    TextField("Judul pengingat...", text: $reminderTitle)
+                        .textFieldStyle(.plain)
+                        .padding(9)
+                        .background(Color.white.opacity(0.08))
+                        .cornerRadius(10)
+                        .foregroundColor(.white)
+                    HStack(spacing: 8) {
+                        ForEach([15, 30, 60, 120], id: \.self) { m in
+                            Button("\(m >= 60 ? "\(m / 60)j" : "\(m)m")") {
+                                reminderMinutes = m
+                            }
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(reminderMinutes == m ? preset.accent : Color.white.opacity(0.08))
+                            .foregroundColor(reminderMinutes == m ? .black : .white)
+                            .cornerRadius(8)
+                        }
+                        Spacer()
+                        Button("Tambah") {
+                            let clean = reminderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !clean.isEmpty else { return }
+                            reminderTitle = ""
+                            showAddReminder = false
+                            Task { await ctrl.addReminder(title: clean, minutesFromNow: reminderMinutes) }
+                        }
+                        .font(.caption.weight(.bold))
+                        .buttonStyle(.borderedProminent)
+                        .tint(preset.accent)
+                    }
+                }
+            }
+
+            if activeReminders.isEmpty {
+                Text("Tidak ada pengingat aktif di PC.")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.55))
+            } else {
+                ForEach(activeReminders.prefix(5)) { rem in
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await ctrl.completeReminder(id: rem.id) }
+                        } label: {
+                            Image(systemName: "circle")
+                                .foregroundColor(preset.accentLight)
+                        }
+                        Text(rem.title)
+                            .font(.caption)
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Spacer()
+                        Text(PrayerTimesState.formatTime(rem.dueAt))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(.white.opacity(0.55))
+                    }
+                }
+            }
+        }
+        .glassCard()
     }
 
     private var nowPlayingCard: some View {
@@ -247,14 +471,26 @@ struct PulseView: View {
             }
 
             if status != .submitted && status != .dayOff {
+                if monev.connected {
+                    TextField("Catatan aktivitas hari ini untuk AI (opsional)...", text: $monevNotes)
+                        .textFieldStyle(.plain)
+                        .font(.caption)
+                        .padding(9)
+                        .background(Color.white.opacity(0.07))
+                        .cornerRadius(9)
+                        .foregroundColor(.white)
+                }
+
                 HStack(spacing: 8) {
                     Button {
+                        let notes = monevNotes.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task {
                             await ctrl.runMonev(
                                 "generate_ai_and_fill",
-                                payload: ["notes": "", "autoSubmit": false, "checkConfirmation": true],
+                                payload: ["notes": notes, "autoSubmit": false, "checkConfirmation": true],
                                 successMsg: "AI selesai mengisi form Monev di PC"
                             )
+                            monevNotes = ""
                         }
                     } label: {
                         Label("Isi dengan AI", systemImage: "sparkles")
@@ -306,13 +542,13 @@ struct PulseView: View {
     }
 
     private func telemetryPill(_ label: String, _ val: String, _ icon: String) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Image(systemName: icon).font(.caption2).foregroundColor(preset.accentLight)
             Text(label).font(.caption2).foregroundColor(.white.opacity(0.6))
             Spacer()
             Text(val).font(.caption.weight(.bold).monospacedDigit()).foregroundColor(.white)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 9)
         .padding(.vertical, 9)
         .background(Color.white.opacity(0.055))
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -323,5 +559,18 @@ struct PulseView: View {
         let h = sec / 3600
         let m = (sec % 3600) / 60
         return h > 0 ? "\(h)j \(m)m" : "\(m)m"
+    }
+
+    private func formatClock(_ sec: Int) -> String {
+        let s = max(0, sec)
+        let h = s / 3600
+        let m = (s % 3600) / 60
+        let rem = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, rem) : String(format: "%02d:%02d", m, rem)
+    }
+
+    private func formatNet(_ kbps: Double) -> String {
+        if kbps >= 1024 { return String(format: "%.1fM", kbps / 1024.0) }
+        return "\(Int(kbps))K"
     }
 }

@@ -9,7 +9,7 @@ struct MainTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Persistent Glass Connection Header
+            // Persistent Glass Connection Header with Smart Wi-Fi Priority Status
             HStack(spacing: 10) {
                 BubobFaceView(
                     accent: preset.accent,
@@ -18,25 +18,41 @@ struct MainTabView: View {
                     size: 32
                 )
 
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(ctrl.profile?.pcName ?? ctrl.snapshot.pcName)
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(ctrl.isConnected ? Color.green : (ctrl.isConnecting ? preset.accent : Color.red))
+                            .fill(statusDotColor)
                             .frame(width: 7, height: 7)
                         Text(connectionSubtitle)
                             .font(.caption2.weight(.medium))
-                            .foregroundColor(.white.opacity(0.68))
+                            .foregroundColor(.white.opacity(0.72))
                             .lineLimit(1)
                     }
                 }
 
                 Spacer()
 
-                if !ctrl.isConnected {
+                // One-tap switch back to local Wi-Fi if iPhone is on Wi-Fi but currently using Relay
+                if ctrl.isConnected && ctrl.viaRelay && ctrl.network.isOnWifi {
+                    Button {
+                        Task { await ctrl.preferWifiNow() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "wifi")
+                            Text("Ke Wi-Fi")
+                        }
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(preset.accent)
+                        .clipShape(Capsule())
+                    }
+                } else if !ctrl.isConnected {
                     Button {
                         Task { await ctrl.connect() }
                     } label: {
@@ -62,7 +78,7 @@ struct MainTabView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Color.black.opacity(0.25))
+            .background(Color.black.opacity(0.28))
 
             TabView(selection: $tab) {
                 PulseView(preset: preset, onOpenHub: { tab = 3 })
@@ -87,9 +103,22 @@ struct MainTabView: View {
         }
     }
 
+    private var statusDotColor: Color {
+        if ctrl.isConnected {
+            return ctrl.viaRelay ? preset.accent : .green
+        }
+        return ctrl.isConnecting ? .yellow : .red
+    }
+
     private var connectionSubtitle: String {
         if ctrl.isConnected {
-            return ctrl.viaRelay ? "Internet Relay (Supabase)" : "Wi-Fi Lokal"
+            if ctrl.viaRelay {
+                return "Relay Internet (\(ctrl.network.interfaceLabel))"
+            }
+            if let ms = ctrl.lanLatencyMs {
+                return "Wi-Fi Lokal · \(ms)ms"
+            }
+            return "Wi-Fi Lokal"
         }
         if let seen = ctrl.pcLastSeen {
             return seen.describe(fallbackName: ctrl.profile?.pcName ?? "PC")

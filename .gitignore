@@ -29,3 +29,10 @@ mobile/android/local.properties
 
 # Local agent/plugin state
 .claude-flow/
+
+# Xcode / iOS build artifacts
+ios/.build-derived/
+ios/DerivedData/
+**/xcuserdata/
+*.xcscmblueprint
+*.xccheckout

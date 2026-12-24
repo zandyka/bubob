@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // MARK: - Pairing & Profile
 
@@ -72,6 +73,40 @@ struct PcProfile: Codable, Equatable {
         return out
     }
 
+    /// True for RFC1918 / link-local / mDNS hosts that only work on the same local Wi-Fi.
+    static func isLocalLanHost(_ raw: String) -> Bool {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let h: String
+        if let u = URL(string: lower), let hostPart = u.host {
+            h = hostPart
+        } else {
+            h = lower.components(separatedBy: ":").first ?? lower
+        }
+        if h.hasPrefix("192.168.") || h.hasPrefix("10.") || h.hasPrefix("169.254.") || h.hasSuffix(".local") || h == "localhost" || h == "127.0.0.1" {
+            return true
+        }
+        if h.hasPrefix("172.") {
+            let parts = h.split(separator: ".")
+            if parts.count >= 2, let second = Int(parts[1]), (16...31).contains(second) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Hosts ordered for smart Wi-Fi priority: on Wi-Fi prefer local LAN first; on cellular skip local LAN IPs.
+    func prioritizedHosts(onWifi: Bool) -> [String] {
+        let all = allCandidateHosts
+        if onWifi {
+            let lan = all.filter { Self.isLocalLanHost($0) }
+            let remote = all.filter { !Self.isLocalLanHost($0) }
+            return lan + remote
+        } else {
+            // On cellular (4G/5G): only try non-LAN hosts (Tailscale 100.x or https:// tunnels), never waste time on 192.168.x.x!
+            return all.filter { !Self.isLocalLanHost($0) }
+        }
+    }
+
     func httpBase(for targetHost: String? = nil) -> String {
         let h = (targetHost ?? host).trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
@@ -99,7 +134,7 @@ struct PcLastSeen: Equatable {
     let pcName: String
     let at: Date
 
-    func describe(now: Date = Date(), fallbackName: String = "Your PC") -> String {
+    func describe(now: Date = Date(), fallbackName: String = "PC Windows") -> String {
         let name = pcName.isEmpty ? fallbackName : pcName
         let clamped = at > now ? now : at
         let cal = Calendar.current
@@ -110,22 +145,63 @@ struct PcLastSeen: Equatable {
 
         let mins = max(0, Int(now.timeIntervalSince(clamped) / 60))
         let ago: String
-        if mins < 1 { ago = "moments" }
-        else if mins < 60 { ago = "\(mins) min" }
-        else if mins < 1440 { ago = "\(mins / 60) h" }
-        else {
-            let days = mins / 1440
-            ago = days == 1 ? "1 day" : "\(days) days"
-        }
+        if mins < 1 { ago = "baru saja" }
+        else if mins < 60 { ago = "\(mins) mnt" }
+        else if mins < 1440 { ago = "\(mins / 60) jam" }
+        else { ago = "\(mins / 1440) hari" }
 
         if !online {
-            return sameDay ? "\(name) turned off at \(hhmm)" : "\(name) turned off \(ago) ago"
+            return sameDay ? "\(name) dimatikan pukul \(hhmm)" : "\(name) mati \(ago) lalu"
         }
-        return sameDay ? "\(name) went offline at \(hhmm)" : "\(name) was last seen \(ago) ago"
+        return sameDay ? "\(name) offline pukul \(hhmm)" : "\(name) terakhir online \(ago) lalu"
     }
 }
 
-// MARK: - Hub Snapshot Models (matches desktop/shared/types.ts)
+// MARK: - Live Screen Frame & Quality Presets
+
+struct ScreenFrameData {
+    let image: UIImage
+    let width: Int
+    let height: Int
+    let seq: Int
+    let cursorX: Double?
+    let cursorY: Double?
+    let receivedAt: Date
+}
+
+enum ScreenQualityPreset: String, CaseIterable, Identifiable {
+    case low = "Low"
+    case normal = "Normal"
+    case sharp = "Sharp"
+
+    var id: String { rawValue }
+
+    var fps: Int {
+        switch self {
+        case .low: return 6
+        case .normal: return 8
+        case .sharp: return 12
+        }
+    }
+
+    var maxWidth: Int {
+        switch self {
+        case .low: return 640
+        case .normal: return 960
+        case .sharp: return 1280
+        }
+    }
+
+    var jpegQuality: Int {
+        switch self {
+        case .low: return 45
+        case .normal: return 55
+        case .sharp: return 65
+        }
+    }
+}
+
+// MARK: - Hub Snapshot Models (matches desktop/shared/types.ts & mobile/lib/core/models/hub_models.dart)
 
 struct HubSnapshot: Equatable {
     var pcName: String = "Windows PC"
@@ -139,6 +215,10 @@ struct HubSnapshot: Equatable {
     var lyrics = SyncedLyricsState()
     var mic = MicState()
     var monev = MonevBridgeState()
+    var shutdownTimer = ShutdownTimerState()
+    var prayer: PrayerTimesState? = nil
+    var reminders: [ReminderItem] = []
+    var downloads: [PcDownloadItem] = []
     var agents: [LiveAgentSession] = []
     var agentFeed = AgentFeed()
     var agentRuns: [AgentRun] = []
@@ -170,6 +250,10 @@ struct HubSnapshot: Equatable {
         if let m = d["lyrics"] as? [String: Any] { s.lyrics = SyncedLyricsState.parse(m) }
         if let m = d["mic"] as? [String: Any] { s.mic = MicState.parse(m) }
         if let m = d["monev"] as? [String: Any] { s.monev = MonevBridgeState.parse(m) }
+        if let m = d["shutdownTimer"] as? [String: Any] { s.shutdownTimer = ShutdownTimerState.parse(m) }
+        s.prayer = PrayerTimesState.parse(d["prayer"])
+        if let arr = d["reminders"] as? [[String: Any]] { s.reminders = arr.map(ReminderItem.parse) }
+        s.downloads = PcDownloadItem.parseList(d["downloads"])
         if let arr = d["agents"] as? [[String: Any]] { s.agents = arr.map(LiveAgentSession.parse) }
         if let m = d["agentFeed"] as? [String: Any] { s.agentFeed = AgentFeed.parse(m) }
         if let arr = d["agentRuns"] as? [[String: Any]] { s.agentRuns = arr.map(AgentRun.parse) }
@@ -180,15 +264,24 @@ struct HubSnapshot: Equatable {
         if let arr = d["files"] as? [[String: Any]] { s.files = arr.map(TransferFileItem.parse) }
         if let arr = d["screenshots"] as? [[String: Any]] { s.screenshots = arr.map(SyncedScreenshotItem.parse) }
         if let m = d["clipboard"] as? [String: Any] { s.clipboard = ClipboardState.parse(m) }
-        if let arr = d["timers"] as? [[String: Any]] { s.timers = arr.map(TimerItem.parse) }
+        s.timers = TimerItem.parseList(d["timers"])
         if let arr = d["shortcuts"] as? [[String: Any]] { s.shortcuts = arr.map(ShortcutItem.parse) }
-        if let n = d["keepAwakeUntil"] as? NSNumber { s.keepAwakeUntil = n.int64Value }
+        s.keepAwakeUntil = parseKeepAwakeUntil(d["keepAwakeUntil"])
         s.privacyBlur = (d["privacyBlur"] as? Bool) ?? false
         s.standbyActive = (d["standbyActive"] as? Bool) ?? false
         if let m = d["relayStatus"] as? [String: Any] { s.relayStatus = RelayStatusInfo.parse(m) }
         if let m = d["appearance"] as? [String: Any] { s.appearance = AppearanceConfig.parse(m) }
         return s
     }
+}
+
+func parseKeepAwakeUntil(_ value: Any?) -> Int64? {
+    if value == nil || value is NSNull { return nil }
+    if let n = value as? NSNumber { return n.int64Value }
+    if let d = value as? [String: Any] {
+        return parseKeepAwakeUntil(d["until"] ?? d["keepAwakeUntil"])
+    }
+    return nil
 }
 
 struct AppearanceConfig: Equatable {
@@ -306,7 +399,7 @@ struct PomodoroState: Equatable {
             phase: (d["phase"] as? String) ?? "focus",
             remainingSec: Int(num(d["remainingSec"], fallback: 1500)),
             totalSec: Int(num(d["totalSec"], fallback: 1500)),
-            completedCycles: Int(num(d["completedCycles"]))
+            completedCycles: Int(num(d["completedFocusCycles"] ?? d["completedCycles"]))
         )
     }
 }
@@ -326,6 +419,20 @@ struct AppAudioItem: Identifiable, Equatable {
             displayName: (d["displayName"] as? String) ?? (d["processName"] as? String) ?? "App",
             volume: Int(num(d["volume"])),
             muted: (d["muted"] as? Bool) ?? false
+        )
+    }
+}
+
+struct AudioOutputDevice: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var isDefault: Bool
+
+    static func parse(_ d: [String: Any]) -> AudioOutputDevice {
+        AudioOutputDevice(
+            id: (d["id"] as? String) ?? UUID().uuidString,
+            name: (d["name"] as? String) ?? "Speaker",
+            isDefault: (d["isDefault"] as? Bool) ?? false
         )
     }
 }
@@ -429,6 +536,117 @@ struct MonevBridgeState: Equatable {
             autoFallbackEnabled: (d["autoFallbackEnabled"] as? Bool) ?? true,
             autoFallbackTime: (d["autoFallbackTime"] as? String) ?? "17:30"
         )
+    }
+}
+
+struct ShutdownTimerState: Equatable {
+    var active: Bool = false
+    var action: String? = nil
+    var remainingSec: Int = 0
+
+    static func parse(_ d: [String: Any]) -> ShutdownTimerState {
+        ShutdownTimerState(
+            active: (d["active"] as? Bool) ?? false,
+            action: d["action"] as? String,
+            remainingSec: Int(num(d["remainingSec"]))
+        )
+    }
+}
+
+struct PrayerNext: Equatable {
+    var name: String
+    var atMs: Int64
+}
+
+struct PrayerTimesState: Equatable {
+    static let order = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"]
+
+    var label: String = ""
+    var date: String = ""
+    var times: [String: Int64] = [:]
+    var next: PrayerNext? = nil
+
+    static func labelIndo(_ id: String) -> String {
+        switch id {
+        case "fajr": return "Subuh"
+        case "sunrise": return "Terbit"
+        case "dhuhr": return "Dzuhur"
+        case "asr": return "Ashar"
+        case "maghrib": return "Maghrib"
+        case "isha": return "Isya"
+        default: return id.capitalized
+        }
+    }
+
+    static func formatTime(_ ms: Int64) -> String {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm"
+        return fmt.string(from: Date(timeIntervalSince1970: Double(ms) / 1000.0))
+    }
+
+    static func parse(_ raw: Any?) -> PrayerTimesState? {
+        guard let d = raw as? [String: Any] else { return nil }
+        var times: [String: Int64] = [:]
+        if let rawTimes = d["times"] as? [String: Any] {
+            for id in order {
+                let v = Int64(num(rawTimes[id]))
+                if v > 0 { times[id] = v }
+            }
+        }
+        var nextObj: PrayerNext?
+        if let n = d["next"] as? [String: Any],
+           let name = n["name"] as? String, !name.isEmpty {
+            let at = Int64(num(n["at"]))
+            if at > 0 { nextObj = PrayerNext(name: name, atMs: at) }
+        }
+        if times.isEmpty && nextObj == nil { return nil }
+        return PrayerTimesState(
+            label: (d["label"] as? String) ?? "",
+            date: (d["date"] as? String) ?? "",
+            times: times,
+            next: nextObj
+        )
+    }
+}
+
+struct ReminderItem: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var dueAt: Int64
+    var repeatRule: String
+    var done: Bool
+
+    static func parse(_ d: [String: Any]) -> ReminderItem {
+        ReminderItem(
+            id: (d["id"] as? String) ?? UUID().uuidString,
+            title: (d["title"] as? String) ?? "",
+            dueAt: Int64(num(d["dueAt"])),
+            repeatRule: (d["repeat"] as? String) ?? "none",
+            done: (d["done"] as? Bool) ?? false
+        )
+    }
+}
+
+struct PcDownloadItem: Identifiable, Equatable {
+    var id: String { "\(name)-\(updatedAt)" }
+    var name: String
+    var sizeBytes: Int64
+    var updatedAt: Int64
+
+    static func parse(_ d: [String: Any]) -> PcDownloadItem {
+        PcDownloadItem(
+            name: (d["name"] as? String) ?? "Download",
+            sizeBytes: Int64(num(d["sizeBytes"])),
+            updatedAt: Int64(num(d["updatedAt"]))
+        )
+    }
+
+    static func parseList(_ raw: Any?) -> [PcDownloadItem] {
+        let list: [[String: Any]]
+        if let arr = raw as? [[String: Any]] { list = arr }
+        else if let m = raw as? [String: Any], let arr = m["downloads"] as? [[String: Any]] { list = arr }
+        else { list = [] }
+        return list.map(parse)
     }
 }
 
@@ -566,6 +784,56 @@ struct TransferFileItem: Identifiable, Equatable {
     }
 }
 
+struct FsBookmark: Identifiable, Equatable {
+    var id: String { path }
+    var label: String
+    var path: String
+    var kind: String
+
+    static func parse(_ d: [String: Any]) -> FsBookmark {
+        FsBookmark(
+            label: (d["label"] as? String) ?? "",
+            path: (d["path"] as? String) ?? "",
+            kind: (d["kind"] as? String) ?? "folder"
+        )
+    }
+}
+
+struct FsEntry: Identifiable, Equatable {
+    var id: String { path }
+    var name: String
+    var path: String
+    var isDir: Bool
+    var sizeBytes: Int64
+    var mtimeMs: Int64
+    var ext: String
+
+    static func parse(_ d: [String: Any]) -> FsEntry {
+        FsEntry(
+            name: (d["name"] as? String) ?? "",
+            path: (d["path"] as? String) ?? "",
+            isDir: (d["isDir"] as? Bool) ?? false,
+            sizeBytes: Int64(num(d["sizeBytes"])),
+            mtimeMs: Int64(num(d["mtimeMs"])),
+            ext: (d["ext"] as? String) ?? ""
+        )
+    }
+}
+
+struct FsListing: Equatable {
+    var currentPath: String = ""
+    var parentPath: String? = nil
+    var entries: [FsEntry] = []
+
+    static func parse(_ d: [String: Any]) -> FsListing {
+        FsListing(
+            currentPath: (d["currentPath"] as? String) ?? "",
+            parentPath: d["parentPath"] as? String,
+            entries: ((d["entries"] as? [[String: Any]]) ?? []).map(FsEntry.parse)
+        )
+    }
+}
+
 struct SyncedScreenshotItem: Identifiable, Equatable {
     var id: String
     var name: String
@@ -609,18 +877,34 @@ struct ClipboardState: Equatable {
 struct TimerItem: Identifiable, Equatable {
     var id: String
     var label: String
+    var durationSec: Int
     var paused: Bool
     var remainingSec: Int
     var endsAt: Int64?
+
+    func remainingAt(_ now: Date = Date()) -> Int {
+        if paused || endsAt == nil { return max(0, remainingSec) }
+        let left = Int(ceil(Double(endsAt! - Int64(now.timeIntervalSince1970 * 1000.0)) / 1000.0))
+        return max(0, left)
+    }
 
     static func parse(_ d: [String: Any]) -> TimerItem {
         TimerItem(
             id: (d["id"] as? String) ?? UUID().uuidString,
             label: (d["label"] as? String) ?? "Timer",
+            durationSec: Int(num(d["durationSec"])),
             paused: (d["paused"] as? Bool) ?? false,
             remainingSec: Int(num(d["remainingSec"])),
             endsAt: (d["endsAt"] as? NSNumber)?.int64Value
         )
+    }
+
+    static func parseList(_ raw: Any?) -> [TimerItem] {
+        let list: [[String: Any]]
+        if let arr = raw as? [[String: Any]] { list = arr }
+        else if let m = raw as? [String: Any], let arr = m["timers"] as? [[String: Any]] { list = arr }
+        else { list = [] }
+        return list.map(parse).filter { !$0.id.isEmpty }
     }
 }
 
@@ -643,13 +927,23 @@ struct PcPortItem: Identifiable, Equatable {
     var pid: Int
     var port: Int
     var process: String
+    var protocolName: String
 
     static func parse(_ d: [String: Any]) -> PcPortItem {
         PcPortItem(
             pid: Int(num(d["pid"])),
             port: Int(num(d["port"])),
-            process: (d["process"] as? String) ?? "process"
+            process: (d["process"] as? String) ?? "process",
+            protocolName: (d["protocol"] as? String) ?? "tcp"
         )
+    }
+
+    static func parseList(_ raw: Any?) -> [PcPortItem] {
+        let list: [[String: Any]]
+        if let arr = raw as? [[String: Any]] { list = arr }
+        else if let m = raw as? [String: Any], let arr = m["ports"] as? [[String: Any]] { list = arr }
+        else { list = [] }
+        return list.map(parse).filter { $0.port > 0 }.sorted { $0.port < $1.port }
     }
 }
 
@@ -657,13 +951,23 @@ struct QuickCommandAction: Identifiable, Equatable {
     var id: String
     var title: String
     var group: String
+    var hint: String?
 
     static func parse(_ d: [String: Any]) -> QuickCommandAction {
         QuickCommandAction(
             id: (d["id"] as? String) ?? UUID().uuidString,
             title: (d["title"] as? String) ?? "",
-            group: (d["group"] as? String) ?? "System"
+            group: (d["group"] as? String) ?? "System",
+            hint: d["hint"] as? String
         )
+    }
+
+    static func parseList(_ raw: Any?) -> [QuickCommandAction] {
+        let list: [[String: Any]]
+        if let arr = raw as? [[String: Any]] { list = arr }
+        else if let m = raw as? [String: Any], let arr = m["actions"] as? [[String: Any]] { list = arr }
+        else { list = [] }
+        return list.map(parse).filter { !$0.id.isEmpty && !$0.title.isEmpty }
     }
 }
 

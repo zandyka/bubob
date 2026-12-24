@@ -15,16 +15,39 @@
 
 ---
 
-## 0. Two-Laptop Sync Protocol (READ FIRST, every session)
+## 0. Multi-Machine Sync Protocol (READ FIRST, every session)
 
-The owner works on **two laptops** and usually talks in Bahasa Indonesia. Code is written on the **secondary** laptop and built, run and tested on the **main** laptop. This section tells any AI agent what to do **without being told step by step**.
+The owner works across **three machines** and usually talks in Bahasa Indonesia:
+1. **Main Windows PC** — runs Bubob Desktop (`desktop/` + `win-helper/`), paired phone host, `~/.bubob-widget/` user data, Antigravity memory.
+2. **Secondary Windows Laptop** — coding only (no Flutter / .NET SDK).
+3. **Mac (Xcode Builder)** — used **strictly for developing, compiling, testing, signing, and installing** the native SwiftUI iOS companion app (`ios/Bubob.xcodeproj`) onto the owner's **iPhone XS Max**. Runtime connection is always **iPhone XS Max ↔ Main Windows PC** (local Wi-Fi `:47821` first, Supabase Relay E2E fallback) — **never** try to run `win-helper` or pair the iPhone to the Mac!
 
-### 0.1 Which laptop am I on?
-Run `flutter --version` and `dotnet --list-sdks`.
-- **Both work → MAIN laptop** (real builds, paired phone, `~/.bubob-widget/` user data, Antigravity memory).
-- **Either fails → SECONDARY laptop** (only Node, standalone Dart 3.1.3 and the .NET *runtime*; no Flutter, no .NET SDK, no winget).
+### 0.1 Which machine am I on?
+- Run `uname -s` (macOS/Linux) or check OS:
+  - **`Darwin` (macOS) → MAC XCODE BUILDER.** Verify `xcodebuild -version`. Follow **§0.2b** and **§0.5**.
+- On Windows, run `flutter --version` and `dotnet --list-sdks`:
+  - **Both work → MAIN Windows PC** (real builds, paired phone, `~/.bubob-widget/`). Follow **§0.2**.
+  - **Either fails → SECONDARY Windows laptop**. Follow **§0.3**.
 
-### 0.2 Owner says "pull", "pull dan sinkronisasi", "sync", "update" or "tarik" on the MAIN laptop → do ALL of this, in order, without asking
+### 0.2b Owner says "pull", "pull dan sinkronisasi", "sync", "update", "tarik", or "eksekusi" on the MAC → do ALL of this, in order, without asking
+1. **Protect local work.** Run `git status`. If there are uncommitted changes, commit (`wip(mac): ...`) or `git stash`; never `reset --hard`.
+2. **Pull latest from Windows:** `git pull --rebase origin main`. Resolve any conflicts keeping both sides' features.
+3. **Check what changed:** `git log --oneline ORIG_HEAD..HEAD` and `git diff --stat ORIG_HEAD HEAD`.
+4. **Verify Xcode & Swift build + unit tests (`BubobTests`):**
+   - Run `chmod +x ios/mac-sync-and-run.sh` (if needed) and run `./ios/mac-sync-and-run.sh test` — or directly run `xcodebuild -project ios/Bubob.xcodeproj -scheme Bubob -destination "<first available iOS Simulator>" test`.
+   - **If there are ANY Swift compile errors, missing imports, iOS 16 API warnings, or failing `RelayInteropTests`**, fix them right away in `ios/Bubob/` and re-run until **0 errors & all tests PASS**.
+   - Never hardcode the owner's Apple ID or Team ID into git commits if avoidable, OR if `DEVELOPMENT_TEAM` / `PRODUCT_BUNDLE_IDENTIFIER` is customized locally for signing, check whether the owner wants it kept in git or left local (`ios/README-MAC-SETUP.md`). Note: Mac Apple ID **can differ** from the iPhone XS Max Apple ID!
+5. **Deploy to iPhone XS Max (if plugged in via USB):**
+   - Check connected devices: `xcrun devicectl list devices` (Xcode 15+) or `xcrun xctrace list devices`.
+   - If the iPhone XS Max is connected and a Signing Team is configured in Xcode:
+     - Run `./ios/mac-sync-and-run.sh deploy` (builds `Bubob.app` for the connected iPhone UDID with `-allowProvisioningUpdates`, installs via `xcrun devicectl device install app`, and launches it!).
+   - If Signing Team is empty (`DEVELOPMENT_TEAM = ""`) or provisioning requires 1-time Apple ID login:
+     - Run `open ios/Bubob.xcodeproj` so Xcode opens immediately, and tell the owner the exact 2 clicks needed (*Target Bubob → Signing & Capabilities → select Team → Cmd+R*).
+6. **Work the Mac checklist in §0.5** and tick off/remove verified items.
+7. **Commit & push any Swift fixes** back to `origin/main` (`git add ios/ context.md; git commit -m "fix(ios): ..."; git pull --rebase origin main; git push origin main`). Never commit secrets, `.env`, or `DerivedData/`.
+8. **Report to the owner in Bahasa Indonesia:** what commits came in from Windows, `xcodebuild` build & `RelayInteropTests` results, any Swift fixes made, whether the app was installed to iPhone XS Max (or ready in Xcode), and remind them to pair by scanning QR from **Bubob on Windows PC** (Control Center → Phone).
+
+### 0.2 Owner says "pull", "pull dan sinkronisasi", "sync", "update" or "tarik" on the MAIN Windows PC → do ALL of this, in order, without asking
 1. **Protect local work.** Run `git status`. If there are uncommitted changes, commit them (`wip(main-laptop): …`) or `git stash`; never `reset --hard`, never discard.
 2. **Stop running Bubob processes** (they lock files): `Get-Process win-helper, electron -ErrorAction SilentlyContinue | Stop-Process -Force` (Bubob's own `electron.exe` only. VS Code is `Code.exe`, so it is safe).
 3. **Pull:** `git pull --rebase origin main`. On conflicts, resolve them keeping both sides' features, then continue the rebase.
@@ -60,6 +83,16 @@ Run `flutter --version` and `dotnet --list-sdks`.
   - Header shows when the PC was last seen (relay).
   - Back button inside Files and Brief goes back one level instead of leaving the tab.
   - Android home-screen widget: `flutter build apk`, long-press the home screen → Widgets → Bubob (2x2). Check the Lock PC / Keep awake buttons are not cut off, each runs once (app closed and app in background), and the widget shows "Offline" after closing the app.
+
+### 0.5 Pending verification on Mac (Xcode + iPhone XS Max)
+<!-- Windows appends unverified Swift/iOS changes here; Mac agent verifies with xcodebuild + iPhone XS Max, then deletes verified lines. -->
+- [ ] **2026-12-24 Pure SwiftUI iOS App (`ios/Bubob.xcodeproj`) — full build, unit tests & iPhone XS Max deploy:**
+  - Verify clean compile (`xcodebuild ... build-for-testing` with 0 errors) on iOS 16+ target (`Bubob` + `BubobTests`). Fix any Swift 5/Xcode compiler warnings or type mismatches (written on Windows without `swiftc`).
+  - Run `BubobTests` (`RelayInteropTests.swift`): must pass 100%, including decrypting the real Windows Desktop `ChaCha20-Poly1305 + RFC 1950 zlib` ciphertext vector, Smart Wi-Fi priority `PcProfile.prioritizedHosts`, `PcPortItem.parseList`, `QuickCommandAction.parseList`, `PrayerTimesState.parse`, and `MonevSchedule`.
+  - Deploy to iPhone XS Max and verify against **Bubob on Windows PC**:
+    1. **Smart Wi-Fi Priority:** On same Wi-Fi, connects via **Wi-Fi Lokal · <ms>** immediately (green dot, low latency). Turn off Wi-Fi (4G/5G) → switches instantly to **Relay Internet** (0ms wasted LAN probe). Turn Wi-Fi back on → auto-promotes back to **Wi-Fi Lokal** seamlessly (or 1-tap `Ke Wi-Fi`).
+    2. **Previously broken features now working:** `Deck → Screen` live PC stream (`jpeg` frame + cursor dot + tap click), `Control → Privacy Blur` (`{ on: bool }`), `Control → Keep Awake` duration menu, `Control → Audio Output Switcher`, `Hub → Tools` (Ports + Quick Actions + Terminal + Color Picker).
+    3. **Full feature parity:** Pulse (Jadwal Sholat, Antigravity 5h quota calibration, Monev + `Sudah absen hari ini`, Reminders, Active Downloads, Shutdown Timer), Control (Pomodoro + PC Timers Pause/Cancel + Power Scheduler), Deck (60Hz Trackpad, Keys, Live Mic Gain + Dikte/Tanya AI, Live Screen Quality), Hub (AI Console + Ask PC Screen Vision AI, Briefs + add action, Drop/Upload/Download/Screenshots + Remote PC File Explorer).
 
 ---
 

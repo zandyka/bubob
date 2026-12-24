@@ -8,6 +8,7 @@ struct SettingsView: View {
     let preset: BubobThemePreset
 
     @State private var nameDraft = ""
+    @State private var remoteHostDraft = ""
     @State private var confirmUnpair = false
 
     var body: some View {
@@ -17,23 +18,32 @@ struct SettingsView: View {
 
                 ScrollView {
                     VStack(spacing: 16) {
-                        // Connection & Relay Details
+                        // Smart Network & Connection Diagnostics
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Koneksi PC Windows")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundColor(.white)
+                            HStack {
+                                Image(systemName: ctrl.viaRelay ? "globe" : "wifi")
+                                    .foregroundColor(ctrl.viaRelay ? preset.accent : .green)
+                                Text("Jaringan Pintar (Wi-Fi Priority)")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundColor(.white)
+                            }
 
                             infoRow("Nama PC", ctrl.profile?.pcName ?? ctrl.snapshot.pcName)
+                            infoRow("Jaringan iPhone", ctrl.network.interfaceLabel)
                             infoRow("Alamat LAN", ctrl.profile?.host.isEmpty == false ? "\(ctrl.profile!.host):\(ctrl.profile!.port)" : "—")
-                            infoRow("Jalur Aktif", ctrl.isConnected ? (ctrl.viaRelay ? "Internet (Supabase Relay)" : "Wi-Fi Lokal") : "Offline")
+                            infoRow("Jalur Aktif", activeRouteLabel)
                             infoRow("Supabase Relay", ctrl.hasRelay ? "Tersimpan (E2E Aktif)" : "Belum terkonfigurasi")
+
+                            Text("Saat iPhone di Wi-Fi yang sama dengan PC, Bubob otomatis mengutamakan Wi-Fi Lokal (<20ms) dan langsung berpindah ke Supabase Relay saat keluar ke 4G/5G.")
+                                .font(.caption2)
+                                .foregroundColor(.white.opacity(0.6))
 
                             HStack(spacing: 10) {
                                 Button {
-                                    Task { await ctrl.connect() }
+                                    Task { await ctrl.preferWifiNow() }
                                     dismiss()
                                 } label: {
-                                    Label("Hubungkan Ulang", systemImage: "arrow.clockwise")
+                                    Label(ctrl.viaRelay && ctrl.network.isOnWifi ? "Pindah ke Wi-Fi" : "Hubungkan Ulang", systemImage: "wifi")
                                         .font(.caption.weight(.bold))
                                         .frame(maxWidth: .infinity)
                                 }
@@ -50,7 +60,34 @@ struct SettingsView: View {
                                 .buttonStyle(.bordered)
                                 .tint(.white)
                             }
-                            .padding(.top, 4)
+                            .padding(.top, 2)
+                        }
+                        .glassCard()
+
+                        // Optional Tailscale / Remote Host
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Host Alternatif / Tailscale (Opsional)")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundColor(.white)
+
+                            HStack(spacing: 8) {
+                                TextField("IP LAN lain / Tailscale 100.x / https://...", text: $remoteHostDraft)
+                                    .textFieldStyle(.plain)
+                                    .autocapitalization(.none)
+                                    .disableAutocorrection(true)
+                                    .padding(10)
+                                    .background(Color.white.opacity(0.08))
+                                    .cornerRadius(10)
+                                    .foregroundColor(.white)
+
+                                Button("Tambah") {
+                                    ctrl.saveRemoteHost(remoteHostDraft)
+                                    remoteHostDraft = ""
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(preset.accent)
+                                .disabled(remoteHostDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
                         }
                         .glassCard()
 
@@ -169,6 +206,13 @@ struct SettingsView: View {
                 Text("Kamu perlu scan QR Bubob dari PC Windows lagi untuk menyambungkan ulang.")
             }
         }
+    }
+
+    private var activeRouteLabel: String {
+        if !ctrl.isConnected { return "Offline" }
+        if ctrl.viaRelay { return "Internet (Supabase Relay)" }
+        if let ms = ctrl.lanLatencyMs { return "Wi-Fi Lokal (\(ms)ms)" }
+        return "Wi-Fi Lokal"
     }
 
     private func infoRow(_ label: String, _ value: String) -> some View {

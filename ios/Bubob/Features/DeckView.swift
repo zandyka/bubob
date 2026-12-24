@@ -32,11 +32,11 @@ struct DeckView: View {
             case 0: trackpadPanel
             case 1: keyboardPanel
             case 2: micPanel
-            default: screenPanel
+            default: LiveScreenPanel(ctrl: ctrl, screenStore: ctrl.screenStore, preset: preset)
             }
         }
         .onChange(of: mode) { newMode in
-            if newMode != 3 && ctrl.screenActive {
+            if newMode != 3 && ctrl.screenStore.active {
                 ctrl.stopScreenStream()
             }
             if newMode != 2 {
@@ -45,7 +45,7 @@ struct DeckView: View {
             }
         }
         .onDisappear {
-            if ctrl.screenActive { ctrl.stopScreenStream() }
+            if ctrl.screenStore.active { ctrl.stopScreenStream() }
             if ctrl.liveTalkActive { ctrl.stopLiveTalk() }
             if ctrl.speechListening { ctrl.stopSpeechBrief() }
         }
@@ -70,7 +70,7 @@ struct DeckView: View {
                     Text("Geser untuk gerakkan kursor PC")
                         .font(.caption.weight(.medium))
                         .foregroundColor(.white.opacity(0.55))
-                    Text("Ketuk 1x = Klik kiri")
+                    Text("Ketuk 1x = Klik kiri · 2x = Double klik")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.38))
                 }
@@ -94,15 +94,18 @@ struct DeckView: View {
                         lastDrag = nil
                     }
             )
-            .onTapGesture {
-                ctrl.sendWs("mouse_click", data: ["button": "left"])
+            .onTapGesture(count: 2) {
+                ctrl.sendWs("mouse_click", data: ["button": "left", "action": "double"])
+            }
+            .onTapGesture(count: 1) {
+                ctrl.sendWs("mouse_click", data: ["button": "left", "action": "click"])
             }
             .padding(.horizontal, 16)
 
             // Mouse buttons + scroll
             HStack(spacing: 10) {
                 Button {
-                    ctrl.sendWs("mouse_click", data: ["button": "left"])
+                    ctrl.sendWs("mouse_click", data: ["button": "left", "action": "click"])
                 } label: {
                     Text("Klik Kiri")
                         .font(.subheadline.weight(.semibold))
@@ -113,7 +116,7 @@ struct DeckView: View {
                 .tint(.white)
 
                 Button {
-                    ctrl.sendWs("mouse_click", data: ["button": "right"])
+                    ctrl.sendWs("mouse_click", data: ["button": "right", "action": "click"])
                 } label: {
                     Text("Klik Kanan")
                         .font(.subheadline.weight(.semibold))
@@ -229,8 +232,11 @@ struct DeckView: View {
                         keyButton("Alt+Tab", combo: "alt+tab")
                         keyButton("Win+D", combo: "win+d")
                         keyButton("Win+L", combo: "win+l")
-                        keyButton("Space", combo: "space")
+                        keyButton("Snip", combo: "win+shift+s")
                         keyButton("Ctrl+S", combo: "ctrl+s")
+                        keyButton("Space", combo: "space")
+                        keyButton("Alt+F4", combo: "alt+f4")
+                        keyButton("TaskMgr", combo: "ctrl+shift+escape")
                     }
                 }
                 .glassCard()
@@ -266,7 +272,7 @@ struct DeckView: View {
         ScrollView {
             VStack(spacing: 14) {
                 // Live PCM16 Phone-to-PC Mic
-                VStack(spacing: 14) {
+                VStack(spacing: 12) {
                     HStack {
                         Image(systemName: "mic.fill")
                             .foregroundColor(ctrl.liveTalkActive ? .red : preset.accent)
@@ -279,22 +285,31 @@ struct DeckView: View {
                             .foregroundColor(.white.opacity(0.55))
                     }
 
-                    Text("Suara dari mic iPhone diteruskan langsung ke audio input/speaker PC Windows.")
+                    Text("Suara dari mic iPhone diteruskan langsung ke speaker / VB-Cable PC Windows.")
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.65))
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    // RMS Meter
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.08))
-                            Capsule()
-                                .fill(ctrl.liveTalkActive ? Color.red : preset.accent)
-                                .frame(width: max(6, geo.size.width * CGFloat(min(1, ctrl.liveTalkLevel * 2.5))))
-                                .animation(.linear(duration: 0.08), value: ctrl.liveTalkLevel)
-                        }
+                    LiveMicMeterBar(store: ctrl.micLevelStore, active: ctrl.liveTalkActive, accent: preset.accent)
+
+                    HStack(spacing: 8) {
+                        Text("Gain")
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.6))
+                        Slider(
+                            value: Binding(
+                                get: { ctrl.voiceGain },
+                                set: { ctrl.setVoiceGain($0) }
+                            ),
+                            in: 0.4...2.4,
+                            step: 0.1
+                        )
+                        .tint(preset.accent)
+                        Text(String(format: "%.1fx", ctrl.voiceGain))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(.white.opacity(0.7))
+                            .frame(width: 32)
                     }
-                    .frame(height: 8)
 
                     Button {
                         if ctrl.liveTalkActive {
@@ -317,7 +332,7 @@ struct DeckView: View {
                 }
                 .glassCard(borderColor: ctrl.liveTalkActive ? Color.red.opacity(0.5) : Color.white.opacity(0.09))
 
-                // Voice Typing (Speech-to-Text -> PC)
+                // Voice Typing & Voice Ask PC Screen
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Image(systemName: "text.bubble.fill")
@@ -334,7 +349,7 @@ struct DeckView: View {
                         .frame(width: 100)
                     }
 
-                    Text(ctrl.liveTranscript.isEmpty ? "Tekan tombol di bawah lalu bicara. Hasil transkrip bisa langsung dikirim sebagai ketikan ke PC." : ctrl.liveTranscript)
+                    Text(ctrl.liveTranscript.isEmpty ? "Tekan tombol Rekam lalu bicara. Hasil transkrip bisa diketik ke PC atau dipakai untuk tanya layar PC." : ctrl.liveTranscript)
                         .font(.footnote)
                         .foregroundColor(ctrl.liveTranscript.isEmpty ? .white.opacity(0.5) : .white)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,7 +357,7 @@ struct DeckView: View {
                         .background(Color.white.opacity(0.05))
                         .cornerRadius(10)
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Button {
                             if ctrl.speechListening {
                                 ctrl.stopSpeechBrief()
@@ -350,7 +365,7 @@ struct DeckView: View {
                                 Task { await ctrl.startSpeechBrief(locale: dictateLocale) }
                             }
                         } label: {
-                            Label(ctrl.speechListening ? "Berhenti" : "Rekam Suara", systemImage: ctrl.speechListening ? "stop.fill" : "mic.fill")
+                            Label(ctrl.speechListening ? "Stop" : "Rekam", systemImage: ctrl.speechListening ? "stop.fill" : "mic.fill")
                                 .font(.caption.weight(.bold))
                                 .frame(maxWidth: .infinity)
                         }
@@ -360,16 +375,40 @@ struct DeckView: View {
                         Button {
                             guard !ctrl.liveTranscript.isEmpty else { return }
                             ctrl.sendWs("key_text", data: ["text": ctrl.liveTranscript])
-                            ctrl.showToast("Dikte dikirim ke PC")
+                            ctrl.showToast("Dikte diketik ke PC")
                             ctrl.liveTranscript = ""
                         } label: {
-                            Label("Ketik di PC", systemImage: "paperplane.fill")
+                            Label("Ketik", systemImage: "keyboard")
                                 .font(.caption.weight(.bold))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .tint(.white)
                         .disabled(ctrl.liveTranscript.isEmpty)
+
+                        Button {
+                            guard !ctrl.liveTranscript.isEmpty else { return }
+                            let q = ctrl.liveTranscript
+                            ctrl.liveTranscript = ""
+                            Task { await ctrl.askPcScreen(question: q, includeScreen: true) }
+                        } label: {
+                            Label("Tanya AI", systemImage: "sparkles")
+                                .font(.caption.weight(.bold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(preset.accentLight)
+                        .disabled(ctrl.liveTranscript.isEmpty)
+                    }
+
+                    if !ctrl.lastAskAnswer.isEmpty {
+                        Text(ctrl.lastAskAnswer)
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.9))
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(preset.accent.opacity(0.14))
+                            .cornerRadius(10)
                     }
                 }
                 .glassCard()
@@ -378,33 +417,101 @@ struct DeckView: View {
             .padding(.bottom, 24)
         }
     }
+}
 
-    // MARK: - 4. Live PC Screen Viewer
+// MARK: - Isolated Subviews (Zero-Lag High Frequency Updates)
 
-    private var screenPanel: some View {
-        VStack(spacing: 12) {
-            HStack {
+private struct LiveMicMeterBar: View {
+    @ObservedObject var store: LiveMicLevelStore
+    let active: Bool
+    let accent: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.08))
+                Capsule()
+                    .fill(active ? Color.red : accent)
+                    .frame(width: max(6, geo.size.width * CGFloat(min(1, store.level * 2.5))))
+                    .animation(.linear(duration: 0.08), value: store.level)
+            }
+        }
+        .frame(height: 8)
+    }
+}
+
+private struct LiveScreenPanel: View {
+    let ctrl: BubobController
+    @ObservedObject var screenStore: ScreenStreamStore
+    let preset: BubobThemePreset
+
+    @State private var tapAction = "click" // click | right | double
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Layar PC Live")
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(.white)
-                    Text(ctrl.screenActive ? "Ketuk layar untuk klik di PC" : "Streaming mati untuk hemat baterai")
+                    Text(screenStore.active ? "Ketuk layar = \(tapActionLabel)" : "Streaming mati untuk hemat baterai")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.6))
                 }
                 Spacer()
+
+                Picker("Kualitas", selection: $screenStore.quality) {
+                    ForEach(ScreenQualityPreset.allCases) { q in
+                        Text(q.rawValue).tag(q)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(preset.accentLight)
+                .onChange(of: screenStore.quality) { newQ in
+                    if screenStore.active {
+                        ctrl.startScreenStream(preset: newQ)
+                    }
+                }
+
                 Button {
-                    if ctrl.screenActive {
+                    if screenStore.active {
                         ctrl.stopScreenStream()
                     } else {
                         ctrl.startScreenStream()
                     }
                 } label: {
-                    Label(ctrl.screenActive ? "Stop" : "Mulai", systemImage: ctrl.screenActive ? "stop.fill" : "play.fill")
+                    Label(screenStore.active ? "Stop" : "Mulai", systemImage: screenStore.active ? "stop.fill" : "play.fill")
                         .font(.caption.weight(.bold))
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(ctrl.screenActive ? .red : preset.accent)
+                .tint(screenStore.active ? .red : preset.accent)
+            }
+            .padding(.horizontal, 16)
+
+            // Tap mode + quick scroll bar
+            HStack(spacing: 8) {
+                Picker("Tap", selection: $tapAction) {
+                    Text("Klik Kiri").tag("click")
+                    Text("Klik Kanan").tag("right")
+                    Text("Double").tag("double")
+                }
+                .pickerStyle(.segmented)
+
+                Button {
+                    ctrl.sendWs("mouse_scroll", data: ["deltaY": 240, "deltaX": 0])
+                } label: {
+                    Image(systemName: "chevron.up").font(.caption.weight(.bold))
+                }
+                .buttonStyle(.bordered)
+                .tint(preset.accent)
+
+                Button {
+                    ctrl.sendWs("mouse_scroll", data: ["deltaY": -240, "deltaX": 0])
+                } label: {
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                }
+                .buttonStyle(.bordered)
+                .tint(preset.accent)
             }
             .padding(.horizontal, 16)
 
@@ -417,23 +524,37 @@ struct DeckView: View {
                                 .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
                         )
 
-                    if let img = ctrl.screenImage {
-                        Image(uiImage: img)
+                    if let frame = screenStore.frame {
+                        Image(uiImage: frame.image)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
-                            .cornerRadius(16)
+                            .cornerRadius(14)
                             .overlay(
                                 GeometryReader { imgGeo in
-                                    Color.clear
-                                        .contentShape(Rectangle())
-                                        .gesture(
-                                            DragGesture(minimumDistance: 0)
-                                                .onEnded { val in
-                                                    let nx = min(1, max(0, Double(val.location.x / max(1, imgGeo.size.width))))
-                                                    let ny = min(1, max(0, Double(val.location.y / max(1, imgGeo.size.height))))
-                                                    ctrl.sendScreenPointer(action: "click", nx: nx, ny: ny)
-                                                }
-                                        )
+                                    ZStack(alignment: .topLeading) {
+                                        Color.clear
+                                            .contentShape(Rectangle())
+                                            .gesture(
+                                                DragGesture(minimumDistance: 0)
+                                                    .onEnded { val in
+                                                        let nx = min(1, max(0, Double(val.location.x / max(1, imgGeo.size.width))))
+                                                        let ny = min(1, max(0, Double(val.location.y / max(1, imgGeo.size.height))))
+                                                        ctrl.sendScreenPointer(action: tapAction, nx: nx, ny: ny)
+                                                    }
+                                            )
+
+                                        if let cx = frame.cursorX, let cy = frame.cursorY {
+                                            Circle()
+                                                .fill(preset.accent)
+                                                .frame(width: 8, height: 8)
+                                                .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                                                .position(
+                                                    x: CGFloat(min(1, max(0, cx))) * imgGeo.size.width,
+                                                    y: CGFloat(min(1, max(0, cy))) * imgGeo.size.height
+                                                )
+                                                .allowsHitTesting(false)
+                                        }
+                                    }
                                 }
                             )
                     } else {
@@ -441,7 +562,7 @@ struct DeckView: View {
                             Image(systemName: "display")
                                 .font(.system(size: 36))
                                 .foregroundColor(.white.opacity(0.35))
-                            Text(ctrl.screenActive ? "Menunggu frame dari PC…" : "Tekan Mulai untuk melihat layar Windows")
+                            Text(screenStore.active ? "Menunggu frame dari PC…" : "Tekan Mulai untuk melihat layar Windows")
                                 .font(.caption)
                                 .foregroundColor(.white.opacity(0.5))
                         }
@@ -450,7 +571,15 @@ struct DeckView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
+        }
+    }
+
+    private var tapActionLabel: String {
+        switch tapAction {
+        case "right": return "Klik Kanan"
+        case "double": return "Double Klik"
+        default: return "Klik Kiri"
         }
     }
 }

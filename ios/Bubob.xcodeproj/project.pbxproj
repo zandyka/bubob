@@ -14,6 +14,7 @@
 		49184B56226745C969B585D6 /* BubobController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469A412C9DCF21660FFB0847 /* BubobController.swift */; };
 		152060EC8969247B56978417 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9355C2CA4DE44BD055F81ECB /* Models.swift */; };
 		BE52CAB300FD7A59DB40086A /* MonevSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FB5631B7E1159A197DCF9E /* MonevSchedule.swift */; };
+		2B4E91B956CDCFBF3340DB77 /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D497B8807D55DFD1327698D /* NetworkMonitor.swift */; };
 		95AB96B6B0EE7C8B2A3AF41B /* PhoenixChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600AEBDA9571D3E9E0D95429 /* PhoenixChannel.swift */; };
 		21E15D9EEFB4FBCE04C9DC37 /* RelayCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A1DC5CF10B45C9EC964C97D /* RelayCrypto.swift */; };
 		B8B12AD80AFFDBBA16551280 /* RelayLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6836FD558AA50F38DF91C93D /* RelayLink.swift */; };
@@ -50,6 +51,7 @@
 		469A412C9DCF21660FFB0847 /* BubobController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubobController.swift; sourceTree = "<group>"; };
 		9355C2CA4DE44BD055F81ECB /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		17FB5631B7E1159A197DCF9E /* MonevSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonevSchedule.swift; sourceTree = "<group>"; };
+		0D497B8807D55DFD1327698D /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
 		600AEBDA9571D3E9E0D95429 /* PhoenixChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoenixChannel.swift; sourceTree = "<group>"; };
 		6A1DC5CF10B45C9EC964C97D /* RelayCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayCrypto.swift; sourceTree = "<group>"; };
 		6836FD558AA50F38DF91C93D /* RelayLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayLink.swift; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				469A412C9DCF21660FFB0847 /* BubobController.swift */,
 				9355C2CA4DE44BD055F81ECB /* Models.swift */,
 				17FB5631B7E1159A197DCF9E /* MonevSchedule.swift */,
+				0D497B8807D55DFD1327698D /* NetworkMonitor.swift */,
 				600AEBDA9571D3E9E0D95429 /* PhoenixChannel.swift */,
 				6A1DC5CF10B45C9EC964C97D /* RelayCrypto.swift */,
 				6836FD558AA50F38DF91C93D /* RelayLink.swift */,
@@ -263,6 +266,7 @@
 				49184B56226745C969B585D6 /* BubobController.swift in Sources */,
 				152060EC8969247B56978417 /* Models.swift in Sources */,
 				BE52CAB300FD7A59DB40086A /* MonevSchedule.swift in Sources */,
+				2B4E91B956CDCFBF3340DB77 /* NetworkMonitor.swift in Sources */,
 				95AB96B6B0EE7C8B2A3AF41B /* PhoenixChannel.swift in Sources */,
 				21E15D9EEFB4FBCE04C9DC37 /* RelayCrypto.swift in Sources */,
 				B8B12AD80AFFDBBA16551280 /* RelayLink.swift in Sources */,
