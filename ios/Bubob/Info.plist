@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Bubob</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Bubob memerlukan kamera untuk memindai QR pairing dari PC Windows.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Bubob memerlukan akses jaringan lokal untuk terhubung langsung ke PC Windows di Wi-Fi yang sama.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Bubob memerlukan mikrofon untuk Live Mic ke PC Windows dan merekam Voice Brief.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Bubob memerlukan izin galeri untuk menyimpan screenshot dari PC Windows ke Photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Bubob memerlukan akses galeri untuk mengirim foto dari iPhone ke PC Windows.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Bubob memerlukan pengenalan suara untuk Dikte ke PC dan transkrip Voice Brief.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+</dict>
+</plist>

@@ -1,0 +1,452 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		60A0DB0DF8DF1E7C238A6491 /* BubobApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CEEEEE8E62365ED9AB3B356 /* BubobApp.swift */; };
+		67D98616C413C8D5C8EA859C /* BubobFaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80C9883EFC71CEDB3DDEBF6 /* BubobFaceView.swift */; };
+		0A65867D07465AE39CE091E1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91151B46A2B2B9D52351F1BA /* Theme.swift */; };
+		A7219FA5287254411A531D52 /* AudioMicService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D4E261F9BBF26BAC0974EED /* AudioMicService.swift */; };
+		49184B56226745C969B585D6 /* BubobController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 469A412C9DCF21660FFB0847 /* BubobController.swift */; };
+		152060EC8969247B56978417 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9355C2CA4DE44BD055F81ECB /* Models.swift */; };
+		BE52CAB300FD7A59DB40086A /* MonevSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FB5631B7E1159A197DCF9E /* MonevSchedule.swift */; };
+		95AB96B6B0EE7C8B2A3AF41B /* PhoenixChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600AEBDA9571D3E9E0D95429 /* PhoenixChannel.swift */; };
+		21E15D9EEFB4FBCE04C9DC37 /* RelayCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A1DC5CF10B45C9EC964C97D /* RelayCrypto.swift */; };
+		B8B12AD80AFFDBBA16551280 /* RelayLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6836FD558AA50F38DF91C93D /* RelayLink.swift */; };
+		16C628B41CA11AC0605664A8 /* ControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E84752DCE5D11BAC06C8995 /* ControlView.swift */; };
+		1242AF99B06AF38F160C640F /* DeckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09E10858ED3D148226511AF2 /* DeckView.swift */; };
+		731C20AAE26274AD80120183 /* HubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F93D39717393480655056C /* HubView.swift */; };
+		619185B5A7D4318E9F44F442 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C50818F081A796B31D5A7B /* MainTabView.swift */; };
+		DA19638969D899AD58B2185E /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C801736AEB6695ABB92DB915 /* OnboardingView.swift */; };
+		6D85116FCFD4A5C01C1789FB /* PulseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD85E35DD27285BA0EAC7037 /* PulseView.swift */; };
+		FCF835F10DAB7E19CA05531B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1D045979BC5E270AFCD507 /* SettingsView.swift */; };
+		6A90B280C59B24DDB07FBCE0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B42B6E0CCA3AC4B80E5D648F /* Assets.xcassets */; };
+		7831975D880EF63FBAE43827 /* RelayInteropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81FE22411F55B551589BC99B /* RelayInteropTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		08A0B0FFFB782E0EEC5AD994 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 36046D5CEF0AD2708A786C23 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 75034C9EF58A6726B96C71E4;
+			remoteInfo = Bubob;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		173F4BFB786825E633C17B32 /* Bubob.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bubob.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EF11A20894A0C84E97A0139B /* BubobTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BubobTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B42B6E0CCA3AC4B80E5D648F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C3B9C4E565E058D2E24AE989 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9CEEEEE8E62365ED9AB3B356 /* BubobApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubobApp.swift; sourceTree = "<group>"; };
+		B80C9883EFC71CEDB3DDEBF6 /* BubobFaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubobFaceView.swift; sourceTree = "<group>"; };
+		91151B46A2B2B9D52351F1BA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		1D4E261F9BBF26BAC0974EED /* AudioMicService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioMicService.swift; sourceTree = "<group>"; };
+		469A412C9DCF21660FFB0847 /* BubobController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubobController.swift; sourceTree = "<group>"; };
+		9355C2CA4DE44BD055F81ECB /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		17FB5631B7E1159A197DCF9E /* MonevSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonevSchedule.swift; sourceTree = "<group>"; };
+		600AEBDA9571D3E9E0D95429 /* PhoenixChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoenixChannel.swift; sourceTree = "<group>"; };
+		6A1DC5CF10B45C9EC964C97D /* RelayCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayCrypto.swift; sourceTree = "<group>"; };
+		6836FD558AA50F38DF91C93D /* RelayLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayLink.swift; sourceTree = "<group>"; };
+		3E84752DCE5D11BAC06C8995 /* ControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlView.swift; sourceTree = "<group>"; };
+		09E10858ED3D148226511AF2 /* DeckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckView.swift; sourceTree = "<group>"; };
+		B8F93D39717393480655056C /* HubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubView.swift; sourceTree = "<group>"; };
+		26C50818F081A796B31D5A7B /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		C801736AEB6695ABB92DB915 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		AD85E35DD27285BA0EAC7037 /* PulseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseView.swift; sourceTree = "<group>"; };
+		8D1D045979BC5E270AFCD507 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		81FE22411F55B551589BC99B /* RelayInteropTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayInteropTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		65F08BADD5E042307BFD2608 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9D983CE66BB7E4484B7FC569 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		7ACA9C4C4B6C9CE20DA349D4 = {
+			isa = PBXGroup;
+			children = (
+				37515312A79D17BA2CEB2570 /* Bubob */,
+				58369A3D9C6203E539B1A997 /* BubobTests */,
+				72635B339F85E087895D2E96 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		72635B339F85E087895D2E96 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				173F4BFB786825E633C17B32 /* Bubob.app */,
+				EF11A20894A0C84E97A0139B /* BubobTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		37515312A79D17BA2CEB2570 /* Bubob */ = {
+			isa = PBXGroup;
+			children = (
+				6B24A4C0C293F5F52850BB00 /* App */,
+				2AC09FD0B6191D26A6B69AEC /* Core */,
+				A7517EC1E5655BEF48A30B01 /* Features */,
+				B42B6E0CCA3AC4B80E5D648F /* Assets.xcassets */,
+				C3B9C4E565E058D2E24AE989 /* Info.plist */,
+			);
+			path = Bubob;
+			sourceTree = "<group>";
+		};
+		6B24A4C0C293F5F52850BB00 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				9CEEEEE8E62365ED9AB3B356 /* BubobApp.swift */,
+				B80C9883EFC71CEDB3DDEBF6 /* BubobFaceView.swift */,
+				91151B46A2B2B9D52351F1BA /* Theme.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		2AC09FD0B6191D26A6B69AEC /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				1D4E261F9BBF26BAC0974EED /* AudioMicService.swift */,
+				469A412C9DCF21660FFB0847 /* BubobController.swift */,
+				9355C2CA4DE44BD055F81ECB /* Models.swift */,
+				17FB5631B7E1159A197DCF9E /* MonevSchedule.swift */,
+				600AEBDA9571D3E9E0D95429 /* PhoenixChannel.swift */,
+				6A1DC5CF10B45C9EC964C97D /* RelayCrypto.swift */,
+				6836FD558AA50F38DF91C93D /* RelayLink.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		A7517EC1E5655BEF48A30B01 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				3E84752DCE5D11BAC06C8995 /* ControlView.swift */,
+				09E10858ED3D148226511AF2 /* DeckView.swift */,
+				B8F93D39717393480655056C /* HubView.swift */,
+				26C50818F081A796B31D5A7B /* MainTabView.swift */,
+				C801736AEB6695ABB92DB915 /* OnboardingView.swift */,
+				AD85E35DD27285BA0EAC7037 /* PulseView.swift */,
+				8D1D045979BC5E270AFCD507 /* SettingsView.swift */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		58369A3D9C6203E539B1A997 /* BubobTests */ = {
+			isa = PBXGroup;
+			children = (
+				81FE22411F55B551589BC99B /* RelayInteropTests.swift */,
+			);
+			path = BubobTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		75034C9EF58A6726B96C71E4 /* Bubob */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C428F2B39A495D972EB9E5AE /* Build configuration list for PBXNativeTarget "Bubob" */;
+			buildPhases = (
+				4CD038CB246F9C2841C8E90D /* Sources */,
+				65F08BADD5E042307BFD2608 /* Frameworks */,
+				0D19DD6FC600F12C87DE90B3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Bubob;
+			productName = Bubob;
+			productReference = 173F4BFB786825E633C17B32 /* Bubob.app */;
+			productType = "com.apple.product-type.application";
+		};
+		15808525A84A4012C47FAD0D /* BubobTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2DF1A177D38876068C531C2 /* Build configuration list for PBXNativeTarget "BubobTests" */;
+			buildPhases = (
+				A0410038B45D9FF7A43909DE /* Sources */,
+				9D983CE66BB7E4484B7FC569 /* Frameworks */,
+				07EDEBAD47BF9FE2B0651EEA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A027F53F2B0362128B2D3906 /* PBXTargetDependency */,
+			);
+			name = BubobTests;
+			productName = BubobTests;
+			productReference = EF11A20894A0C84E97A0139B /* BubobTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		36046D5CEF0AD2708A786C23 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					75034C9EF58A6726B96C71E4 = {
+						CreatedOnToolsVersion = 15.4;
+					};
+					15808525A84A4012C47FAD0D = {
+						CreatedOnToolsVersion = 15.4;
+						TestTargetID = 75034C9EF58A6726B96C71E4;
+					};
+				};
+			};
+			buildConfigurationList = E572FF058E2C8989DC071F1F /* Build configuration list for PBXProject "Bubob" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7ACA9C4C4B6C9CE20DA349D4;
+			productRefGroup = 72635B339F85E087895D2E96 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				75034C9EF58A6726B96C71E4 /* Bubob */,
+				15808525A84A4012C47FAD0D /* BubobTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0D19DD6FC600F12C87DE90B3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6A90B280C59B24DDB07FBCE0 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07EDEBAD47BF9FE2B0651EEA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4CD038CB246F9C2841C8E90D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				60A0DB0DF8DF1E7C238A6491 /* BubobApp.swift in Sources */,
+				67D98616C413C8D5C8EA859C /* BubobFaceView.swift in Sources */,
+				0A65867D07465AE39CE091E1 /* Theme.swift in Sources */,
+				A7219FA5287254411A531D52 /* AudioMicService.swift in Sources */,
+				49184B56226745C969B585D6 /* BubobController.swift in Sources */,
+				152060EC8969247B56978417 /* Models.swift in Sources */,
+				BE52CAB300FD7A59DB40086A /* MonevSchedule.swift in Sources */,
+				95AB96B6B0EE7C8B2A3AF41B /* PhoenixChannel.swift in Sources */,
+				21E15D9EEFB4FBCE04C9DC37 /* RelayCrypto.swift in Sources */,
+				B8B12AD80AFFDBBA16551280 /* RelayLink.swift in Sources */,
+				16C628B41CA11AC0605664A8 /* ControlView.swift in Sources */,
+				1242AF99B06AF38F160C640F /* DeckView.swift in Sources */,
+				731C20AAE26274AD80120183 /* HubView.swift in Sources */,
+				619185B5A7D4318E9F44F442 /* MainTabView.swift in Sources */,
+				DA19638969D899AD58B2185E /* OnboardingView.swift in Sources */,
+				6D85116FCFD4A5C01C1789FB /* PulseView.swift in Sources */,
+				FCF835F10DAB7E19CA05531B /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0410038B45D9FF7A43909DE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7831975D880EF63FBAE43827 /* RelayInteropTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A027F53F2B0362128B2D3906 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 75034C9EF58A6726B96C71E4 /* Bubob */;
+			targetProxy = 08A0B0FFFB782E0EEC5AD994 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A378F7F35204D4CB5B8C34D0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		2E98789271D8FD167A5D5324 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		2B2450DEFE37DC15E77DA94D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Bubob/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zandyka.bubob;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1FE42AC19A84B2D576AA2BD0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Bubob/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zandyka.bubob;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		66E1564CB344B64E96405B26 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zandyka.bubobTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Bubob.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Bubob";
+			};
+			name = Debug;
+		};
+		42FA3F622BC23862DA835059 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.zandyka.bubobTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Bubob.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Bubob";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		E572FF058E2C8989DC071F1F /* Build configuration list for PBXProject "Bubob" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A378F7F35204D4CB5B8C34D0 /* Debug */,
+				2E98789271D8FD167A5D5324 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C428F2B39A495D972EB9E5AE /* Build configuration list for PBXNativeTarget "Bubob" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2B2450DEFE37DC15E77DA94D /* Debug */,
+				1FE42AC19A84B2D576AA2BD0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2DF1A177D38876068C531C2 /* Build configuration list for PBXNativeTarget "BubobTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				66E1564CB344B64E96405B26 /* Debug */,
+				42FA3F622BC23862DA835059 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 36046D5CEF0AD2708A786C23 /* Project object */;
+}
